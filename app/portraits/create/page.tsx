@@ -748,8 +748,8 @@ function PreviewSection({
         <div className="rounded-2xl border border-accent-rim bg-surface p-6">
           <h3 className="mb-1 font-display text-xl text-ink">Love your portrait?</h3>
           <p className="mb-4 text-sm text-ink-muted">
-            Purchase to remove the watermark and get the high-resolution file — delivered
-            instantly to your email.
+            Purchase to download the high-resolution file without the watermark.
+            We’ll also email a download link.
           </p>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
@@ -768,7 +768,7 @@ function PreviewSection({
             </Link>
           </div>
           <p className="mt-3 text-center text-xs text-ink-faint">
-            No account required · Secure checkout · Instant delivery
+            No account required · Secure checkout
           </p>
         </div>
 
@@ -1504,8 +1504,8 @@ function CreatePortraitContent() {
             {/* The gallery licence has to be visible where the photo is handed
                 over, not only in the terms, or it is not a fair bargain. */}
             <p className="text-center text-xs leading-relaxed text-ink-faint">
-              Unpaid pet previews may be shown in the public gallery. Buying the
-              portrait makes it private. See our{" "}
+              Unpaid pet previews may appear in the public gallery. Purchasing removes
+              the preview from that gallery. See our{" "}
               <Link href="/terms" className="underline underline-offset-2 hover:text-ink-muted">
                 terms
               </Link>{" "}
