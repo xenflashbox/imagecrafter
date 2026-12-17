@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { petStyles, petStylePath } from "@/lib/pet-portrait-styles";
 import { LEGAL_LINKS } from "@/lib/legal";
 import { getBlogPosts } from "@/lib/payload";
 
@@ -36,6 +37,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily" as const,
       priority: 0.9,
     },
+    ...petStyles.map((style) => ({ url: `${baseUrl}${petStylePath(style)}` })),
     { url: `${baseUrl}/portrait-gifts` },
     { url: `${baseUrl}/blog` },
     ...LEGAL_LINKS.map((l) => ({
