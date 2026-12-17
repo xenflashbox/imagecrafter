@@ -167,17 +167,18 @@ export default async function AdminAnalyticsPage({
       </section>
 
       <section className="border-b border-white/10 py-8">
-        <SectionTitle title="Portrait style activity" detail="Distinct portraits or orders with style recorded in this date range" />
+        <SectionTitle title="Portrait style activity" detail="Gallery clicks and distinct preview or order records by style" />
         {data.styleActivity.length ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm text-white/70">
               <thead className="text-xs text-white/45">
-                <tr><th scope="col" className="py-2">Style</th><th scope="col">Previews</th><th scope="col">Checkouts</th><th scope="col">Card purchases</th></tr>
+                <tr><th scope="col" className="py-2">Style</th><th scope="col">Gallery clicks</th><th scope="col">Previews</th><th scope="col">Checkouts</th><th scope="col">Card purchases</th></tr>
               </thead>
               <tbody>
                 {data.styleActivity.map((row) => (
                   <tr key={row.style} className="border-t border-white/10">
                     <th scope="row" className="py-2 pr-4 font-normal capitalize">{row.style}</th>
+                    <td>{row.galleryClicks}</td>
                     <td>{row.previews}</td>
                     <td>{row.checkouts}</td>
                     <td>{row.payments}</td>
