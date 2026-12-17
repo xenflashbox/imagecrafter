@@ -33,7 +33,6 @@ import { attributionFromRequest, clientIp as analyticsClientIp, logAnalyticsEven
 
 // Built per request, not at module scope: Next.js collects page data during the
 // build, so a module-scope client makes every build require a live payment key.
-const getStripe = () => new Stripe(requireEnv("STRIPE_SECRET_KEY"));
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://imagecrafter.app";
 
 // Must match the tax codes set on the Stripe catalog products.
@@ -188,7 +187,7 @@ export async function GET(request: NextRequest) {
       : (catalogProduct?.name || "Fine Art Print");
   const productDescription =
     type === "digital"
-      ? `${packLabel} / ${variantLabel} — Full 4K resolution, no watermark`
+      ? `${packLabel} / ${variantLabel} — High-resolution digital download, no watermark`
       : `${packLabel} / ${variantLabel} — ${catalogProduct?.size || ""} museum-quality print`;
 
   // Stripe Managed Payments rejects any line item whose product has no tax code.
@@ -215,12 +214,6 @@ export async function GET(request: NextRequest) {
     updatedAt: new Date(),
   };
 
-  const order = await prisma.order.upsert({
-    where: { portraitId: portrait.id },
-    create: { portraitId: portrait.id, ...orderFields },
-    update: orderFields,
-  });
-
   // --- Ad attribution context (from the visitor's browser request) ---
   const ttclid =
     searchParams.get("ttclid") || cookieStore.get("ttclid")?.value || null;
@@ -233,24 +226,6 @@ export async function GET(request: NextRequest) {
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
   const visitorUa = request.headers.get("user-agent");
   const attribution = attributionFromRequest(request);
-
-  await logAnalyticsEvent({
-    eventName: "checkout_started",
-    sessionId,
-    userId,
-    portraitId: portrait.id,
-    orderId: order.id,
-    ...attribution,
-    metadata: {
-      type,
-      sku: type === "print" ? (catalogProduct?.sku || sku) : DIGITAL_SKU,
-      amountCents,
-      stylePackSlug: portrait.stylePackSlug,
-      styleVariantSlug: portrait.styleVariantSlug,
-    },
-    ip: analyticsClientIp(request.headers),
-    userAgent: visitorUa,
-  });
 
   // --- Build Stripe Checkout Session ---
   const sessionConfig: Stripe.Checkout.SessionCreateParams = {
@@ -274,7 +249,6 @@ export async function GET(request: NextRequest) {
       },
     ],
     metadata: {
-      orderId: order.id,
       portraitId: portrait.id,
       orderType: type,
       // Ad attribution — carried to the Purchase server events (webhook
@@ -284,7 +258,6 @@ export async function GET(request: NextRequest) {
       ...(fbc ? { fbc } : {}),
       ...(fbp ? { fbp } : {}),
     },
-    success_url: `${BASE_URL}/portraits/${portrait.id}/success?session_id={CHECKOUT_SESSION_ID}&orderId=${order.id}`,
     cancel_url: `${BASE_URL}/portraits/${portrait.id}/preview?cancelled=true`,
   };
 
@@ -304,12 +277,77 @@ export async function GET(request: NextRequest) {
     sessionConfig.phone_number_collection = { enabled: false };
   }
 
-  const checkoutSession = await getStripe().checkout.sessions.create(sessionConfig);
+  const stripe = new Stripe(requireEnv("STRIPE_SECRET_KEY"), { timeout: 5000, maxNetworkRetries: 0 });
+  const checkout = await prisma.$transaction(async (tx) => {
+    // Serialize checkout creation for this portrait across tabs and requests.
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${portrait.id}))`;
+    const previous = await tx.order.findUnique({ where: { portraitId: portrait.id } });
+    if (previous && settledStatuses.has(previous.status)) {
+      return { redirect: `${BASE_URL}/portraits/${portrait.id}/success?orderId=${previous.id}` };
+    }
 
-  // Save Stripe session ID to order
-  await prisma.order.update({
-    where: { id: order.id },
-    data: { stripeSessionId: checkoutSession.id },
+    if (previous?.stripeSessionId) {
+      const existing = await stripe.checkout.sessions.retrieve(previous.stripeSessionId);
+      if (existing.status === "complete" &&
+        (existing.payment_status === "paid" || previous.status !== "failed")) {
+        return {
+          redirect: `${BASE_URL}/portraits/${portrait.id}/success?session_id=${existing.id}&orderId=${previous.id}`,
+        };
+      }
+
+      if (existing.status === "open") {
+        const sameSelection =
+          previous.type === orderFields.type &&
+          previous.amount === orderFields.amount &&
+          previous.printProductSku === orderFields.printProductSku &&
+          previous.printFrame === orderFields.printFrame;
+        if (sameSelection && existing.url) return { redirect: existing.url };
+
+        // Stripe rejects expiration if this session has just been paid. In
+        // that case the transaction must leave the original order intact.
+        await stripe.checkout.sessions.expire(existing.id);
+      }
+    }
+
+    const order = await tx.order.upsert({
+      where: { portraitId: portrait.id },
+      create: { portraitId: portrait.id, ...orderFields },
+      update: orderFields,
+    });
+    const checkoutSession = await stripe.checkout.sessions.create({
+      ...sessionConfig,
+      metadata: { ...sessionConfig.metadata, orderId: order.id },
+      success_url: `${BASE_URL}/portraits/${portrait.id}/success?session_id={CHECKOUT_SESSION_ID}&orderId=${order.id}`,
+    });
+    if (!checkoutSession.url) throw new Error("Stripe returned no Checkout URL");
+
+    await tx.order.update({
+      where: { id: order.id },
+      data: { stripeSessionId: checkoutSession.id },
+    });
+    return { order, checkoutSession, url: checkoutSession.url };
+  }, { timeout: 20000 });
+  if ("redirect" in checkout && checkout.redirect) return NextResponse.redirect(checkout.redirect);
+
+  const { order, checkoutSession, url } = checkout;
+  if (!order || !checkoutSession || !url) throw new Error("Checkout was not created");
+
+  await logAnalyticsEvent({
+    eventName: "checkout_started",
+    sessionId,
+    userId,
+    portraitId: portrait.id,
+    orderId: order.id,
+    ...attribution,
+    metadata: {
+      type,
+      sku: type === "print" ? (catalogProduct?.sku || sku) : DIGITAL_SKU,
+      amountCents,
+      stylePackSlug: portrait.stylePackSlug,
+      styleVariantSlug: portrait.styleVariantSlug,
+    },
+    ip: analyticsClientIp(request.headers),
+    userAgent: visitorUa,
   });
 
   await logAnalyticsEvent({
@@ -362,5 +400,5 @@ export async function GET(request: NextRequest) {
   });
 
   // Redirect to Stripe Checkout
-  return NextResponse.redirect(checkoutSession.url!);
+  return NextResponse.redirect(url);
 }

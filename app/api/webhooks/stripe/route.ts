@@ -154,6 +154,7 @@ export async function POST(request: NextRequest) {
 
     switch (event.type) {
       case "checkout.session.completed":
+      case "checkout.session.async_payment_succeeded":
         await handleCheckoutCompleted(event.data.object as Stripe.Checkout.Session, new Date(event.created * 1000));
         break;
 
@@ -289,6 +290,12 @@ async function handlePaymentIntentFailed(paymentIntent: Stripe.PaymentIntent) {
 
 async function handleCheckoutAsyncPaymentFailed(session: Stripe.Checkout.Session) {
   const orderId = session.metadata?.orderId || null;
+  if (orderId) {
+    await prisma.order.updateMany({
+      where: { id: orderId, stripeSessionId: session.id, status: "pending" },
+      data: { status: "failed" },
+    });
+  }
   await logAnalyticsEvent({
     eventName: "checkout_async_payment_failed",
     orderId,
@@ -304,6 +311,8 @@ async function handleCheckoutAsyncPaymentFailed(session: Stripe.Checkout.Session
 }
 
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session, purchasedAt: Date) {
+  if (session.mode === "payment" && session.payment_status !== "paid") return;
+
   const orderId = session.metadata?.orderId;
 
   // -------------------------------------------------------------------------
@@ -468,6 +477,7 @@ async function handlePortraitCheckoutCompleted(
     select: {
       id: true,
       type: true,
+      stripeSessionId: true,
       email: true,
       name: true,
       portraitId: true,
@@ -494,11 +504,80 @@ async function handlePortraitCheckoutCompleted(
     return;
   }
 
+  const paymentIntentId = paymentIntentIdOf(session.payment_intent);
+  if (
+    session.mode !== "payment" ||
+    session.payment_status !== "paid" ||
+    !paymentIntentId ||
+    order.stripeSessionId !== session.id ||
+    order.type !== session.metadata?.orderType ||
+    order.portraitId !== session.metadata?.portraitId ||
+    order.currency !== session.currency ||
+    order.amount !== session.amount_subtotal
+  ) {
+    await logAnalyticsEvent({
+      eventName: "purchase_reconciliation_required",
+      orderId,
+      portraitId: order.portraitId,
+      stripeSessionId: session.id,
+    });
+    console.error("[stripe-webhook] Checkout did not match its portrait order", { orderId });
+    return;
+  }
+
   // Resolve customer email — Stripe captures it at checkout even for guests
   const customerEmail =
     session.customer_details?.email || order.email;
   const customerName =
     session.customer_details?.name || order.name || undefined;
+
+  const shippingDetails = session.collected_information?.shipping_details;
+  const shippingAddress = shippingDetails?.address;
+  const settled = await prisma.$transaction(async (tx) => {
+    const paidOrder = await tx.order.updateMany({
+      where: {
+        id: orderId,
+        stripeSessionId: session.id,
+        status: { in: ["pending", "failed"] },
+        stripePaymentIntentId: null,
+        fulfillmentOrderId: null,
+      },
+      data: {
+        status: "paid",
+        email: customerEmail,
+        name: customerName || null,
+        stripePaymentIntentId: paymentIntentId,
+        ...(order.type === "digital" ? {
+          maxDownloads: MAX_DOWNLOADS,
+          downloadExpiresAt: new Date(Date.now() + EXPIRY_HOURS * 3600 * 1000),
+        } : shippingAddress ? {
+          shippingName: shippingDetails?.name || null,
+          shippingLine1: shippingAddress.line1 || null,
+          shippingLine2: shippingAddress.line2 || null,
+          shippingCity: shippingAddress.city || null,
+          shippingState: shippingAddress.state || null,
+          shippingZip: shippingAddress.postal_code || null,
+          shippingCountry: shippingAddress.country || null,
+        } : {}),
+      },
+    });
+    if (!paidOrder.count) return false;
+
+    await tx.portrait.update({
+      where: { id: order.portraitId },
+      data: { status: "purchased" },
+    });
+    return true;
+  });
+  if (!settled) return;
+
+  await logAnalyticsEvent({
+    eventName: "purchase_completed",
+    orderId,
+    portraitId: order.portraitId,
+    stripeSessionId: session.id,
+    metadata: { type: order.type, amount: order.amount, currency: order.currency },
+  });
 
   const stylePackLabel = (order.portrait?.stylePackSlug || "Portrait").replace(/-/g, " ");
   const styleVariantLabel = (order.portrait?.styleVariantSlug || "").replace(/-/g, " ");
@@ -543,28 +622,6 @@ async function handlePortraitCheckoutCompleted(
   });
 
   if (order.type === "digital") {
-    // --- DIGITAL ORDER ---
-    const downloadExpiresAt = new Date(Date.now() + EXPIRY_HOURS * 3600 * 1000);
-
-    // Mark order as paid, set download expiry, update email
-    await prisma.order.update({
-      where: { id: orderId },
-      data: {
-        status: "paid",
-        email: customerEmail,
-        name: customerName || null,
-        maxDownloads: MAX_DOWNLOADS,
-        downloadExpiresAt,
-        stripePaymentIntentId: session.payment_intent as string || null,
-      },
-    });
-
-    // Mark portrait as purchased
-    await prisma.portrait.update({
-      where: { id: order.portraitId },
-      data: { status: "purchased" },
-    });
-
     // Generate download token and send email
     const downloadUrl = buildDownloadPageUrl(orderId, BASE_URL);
     const sent = await sendPostPaymentEmail(`Digital order ${orderId}`, () =>
@@ -587,42 +644,6 @@ async function handlePortraitCheckoutCompleted(
       console.log(`[stripe-webhook] Digital order ${orderId} paid — download email sent to ${customerEmail}`);
     }
   } else {
-    // --- PRINT ORDER ---
-    const shippingDetails = session.collected_information?.shipping_details;
-    const shippingAddress = shippingDetails?.address;
-
-    const updateData: Parameters<typeof prisma.order.update>[0]["data"] = {
-      status: "paid",
-      email: customerEmail,
-      name: customerName || null,
-      stripePaymentIntentId: session.payment_intent as string || null,
-    };
-
-    // Persist shipping address from Stripe
-    if (shippingAddress) {
-      Object.assign(updateData, {
-        shippingName: shippingDetails?.name || null,
-        shippingLine1: shippingAddress.line1 || null,
-        shippingLine2: shippingAddress.line2 || null,
-        shippingCity: shippingAddress.city || null,
-        shippingState: shippingAddress.state || null,
-        shippingZip: shippingAddress.postal_code || null,
-        shippingCountry: shippingAddress.country || null,
-      });
-    }
-
-    const paidOrder = await prisma.order.updateMany({
-      where: { id: orderId, status: { in: ["pending", "paid"] }, fulfillmentOrderId: null },
-      data: updateData,
-    });
-    if (!paidOrder.count) return;
-
-    // Mark portrait as purchased
-    await prisma.portrait.update({
-      where: { id: order.portraitId },
-      data: { status: "purchased" },
-    });
-
     // Send the payment confirmation before print production starts.
     const shippingDisplayAddress = shippingAddress
       ? [
