@@ -31,7 +31,8 @@ async function reconcileOrder(order: {
   };
   const fulfillmentStatus = `gelato:${state.stage}`;
 
-  if (state.stage !== "shipped") {
+  const shipmentStage = state.stage === "shipped" || state.stage === "delivered" ? state.stage : null;
+  if (!shipmentStage) {
     const updated = await prisma.order.updateMany({
       where: {
         ...providerOrder,
@@ -56,19 +57,25 @@ async function reconcileOrder(order: {
 
   const trackingRecorded = await prisma.$transaction(async (tx) => {
     await tx.order.updateMany({
-      where: { ...providerOrder, status: { in: ["paid", "fulfilled"] } },
-      data: { status: "shipped", fulfillmentStatus },
+      where: { ...providerOrder, status: { in: ["paid", "fulfilled", "shipped"] } },
+      data: { status: shipmentStage, fulfillmentStatus },
     });
 
     if (!state.trackingNumber) return false;
     const result = await tx.order.updateMany({
-      where: { ...providerOrder, status: "shipped", trackingNumber: null, trackingUrl: null },
+      where: { ...providerOrder, status: shipmentStage, trackingNumber: null, trackingUrl: null },
       data: { trackingNumber: state.trackingNumber, trackingUrl: state.trackingUrl },
     });
+    if (!result.count && state.trackingUrl) {
+      await tx.order.updateMany({
+        where: { ...providerOrder, status: shipmentStage, trackingNumber: state.trackingNumber, trackingUrl: null },
+        data: { trackingUrl: state.trackingUrl },
+      });
+    }
     return result.count > 0;
   });
 
-  if (trackingRecorded && state.trackingNumber && order.email) {
+  if (shipmentStage === "shipped" && trackingRecorded && state.trackingNumber && order.email) {
     try {
       await sendShippingUpdateEmail({
         to: order.email,
@@ -103,7 +110,7 @@ export async function reconcileGelatoOrders() {
             { fulfillmentStatus: { notIn: TERMINAL_STATUSES } },
           ],
         },
-        { status: "shipped", trackingNumber: null, trackingUrl: null },
+        { status: "shipped" },
       ],
     },
     orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
