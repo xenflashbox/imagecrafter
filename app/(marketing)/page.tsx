@@ -614,6 +614,11 @@ export default async function LandingPage() {
                 <h4 className="text-sm font-semibold mb-4 text-ink-muted">Portrait Studio</h4>
                 <ul className="space-y-2.5 text-sm text-ink-subtle">
                   <li>
+                  <Link href="/portrait-gifts" className="hover:text-ink transition-colors">
+                    Portrait Gifts
+                  </Link>
+                </li>
+                <li>
                     <Link href="/portraits/create" className="hover:text-ink transition-colors">
                       Create a Portrait
                     </Link>

@@ -39,7 +39,7 @@ export function CampaignLink({
     if (value && !target.searchParams.has(key)) target.searchParams.set(key, value);
   }
 
-  const path = `${target.pathname}${target.search}`;
+  const path = `${target.pathname}${target.search}${target.hash}`;
 
   return (
     <Link

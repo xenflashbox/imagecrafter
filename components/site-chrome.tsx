@@ -17,6 +17,7 @@ const NAV_LINKS: NavLink[] = [
   { href: "/#results", label: "Results" },
   { href: "/gallery", label: "Gallery" },
   { href: "/memorial", label: "Memorial" },
+  { href: "/portrait-gifts", label: "Gifts" },
   { href: "/#pricing", label: "Pricing" },
   { href: "/blog", label: "Blog" },
 ];
