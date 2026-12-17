@@ -1,3 +1,4 @@
+import { queueDigitalDelivery } from "./digital-delivery";
 /**
  * Portrait credit packs — append-only ledger over ic_CreditLedger.
  *
@@ -159,6 +160,7 @@ export async function redeemCreditForPortrait(params: {
         data: { status: "purchased" },
       });
 
+      await queueDigitalDelivery(tx, order.id, portraitId);
       return { orderId: order.id, balanceAfter: balance - 1 };
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }

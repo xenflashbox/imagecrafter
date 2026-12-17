@@ -129,7 +129,7 @@ export interface DigitalPurchaseEmailParams {
   name?: string;
   orderRef: string;
   downloadUrl: string;
-  downloadExpiresHours: number;
+  downloadExpiresAt: Date;
   maxDownloads: number;
   stylePackName: string;
   styleVariantName: string;
@@ -142,7 +142,7 @@ export async function sendDigitalPurchaseEmail(
   params: DigitalPurchaseEmailParams
 ): Promise<void> {
   const {
-    to, name, orderRef, downloadUrl, downloadExpiresHours,
+    to, name, orderRef, downloadUrl, downloadExpiresAt,
     maxDownloads, stylePackName, styleVariantName, previewImageUrl,
     amount, currency,
   } = params;
@@ -152,8 +152,7 @@ export async function sendDigitalPurchaseEmail(
     currency: currency.toUpperCase(),
   }).format(amount / 100);
 
-  const expiryDate = new Date(Date.now() + downloadExpiresHours * 3600 * 1000);
-  const expiryStr = expiryDate.toLocaleDateString("en-US", {
+  const expiryStr = downloadExpiresAt.toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
     day: "numeric",

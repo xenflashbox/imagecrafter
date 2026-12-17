@@ -31,8 +31,9 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /** Generate a signed download token for an order */
-export function generateDownloadToken(orderId: string): string {
-  const expiresAt = Date.now() + EXPIRY_HOURS * 60 * 60 * 1000;
+export function generateDownloadToken(orderId: string, orderExpiry?: Date): string {
+  const defaultExpiry = Date.now() + EXPIRY_HOURS * 60 * 60 * 1000;
+  const expiresAt = Math.min(defaultExpiry, orderExpiry?.getTime() ?? defaultExpiry);
   const payload = `${orderId}.${expiresAt}`;
   const hmac = sign(payload);
   const raw = `${payload}.${hmac}`;
@@ -76,7 +77,7 @@ export function validateDownloadToken(token: string): TokenValidationResult {
  * prefetch all GET the rewritten URL; each would otherwise burn a download
  * before the customer had opened the message.
  */
-export function buildDownloadPageUrl(orderId: string, baseUrl: string): string {
-  const token = generateDownloadToken(orderId);
+export function buildDownloadPageUrl(orderId: string, baseUrl: string, orderExpiry?: Date): string {
+  const token = generateDownloadToken(orderId, orderExpiry);
   return `${baseUrl}/download?token=${token}`;
 }

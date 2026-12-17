@@ -10,9 +10,8 @@ import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import type { PlanTier, SubscriptionStatus } from "@prisma/client";
-import { buildDownloadPageUrl } from "@/lib/services/download-token";
+import { deliverDigitalOrder, queueDigitalDelivery } from "@/lib/services/digital-delivery";
 import {
-  sendDigitalPurchaseEmail,
   sendPackPurchaseEmail,
   sendPrintPurchaseEmail,
 } from "@/lib/services/email-notification";
@@ -567,6 +566,7 @@ async function handlePortraitCheckoutCompleted(
       where: { id: order.portraitId },
       data: { status: "purchased" },
     });
+    if (order.type === "digital") await queueDigitalDelivery(tx, orderId, order.portraitId);
     return true;
   });
   if (!settled) return;
@@ -624,30 +624,7 @@ async function handlePortraitCheckoutCompleted(
   });
 
   if (order.type === "digital") {
-    // Generate download token and send email
-    const downloadUrl = buildDownloadPageUrl(orderId, BASE_URL);
-    const sent = await sendPostPaymentEmail(`Digital order ${orderId}`, () =>
-      sendDigitalPurchaseEmail({
-        to: customerEmail,
-        name: customerName,
-        orderRef: orderId.slice(0, 8).toUpperCase(),
-        downloadUrl,
-        downloadExpiresHours: EXPIRY_HOURS,
-        maxDownloads: MAX_DOWNLOADS,
-        stylePackName: stylePackLabel,
-        styleVariantName: styleVariantLabel,
-        previewImageUrl: order.portrait?.previewImageUrl || undefined,
-        amount: order.amount,
-        currency: order.currency,
-      })
-    );
-
-    await logAnalyticsEvent({
-      eventName: sent ? "digital_delivery_email_sent" : "digital_delivery_email_failed",
-      orderId,
-      portraitId: order.portraitId,
-      stripeSessionId: session.id,
-    });
+    await deliverDigitalOrder(orderId);
   } else {
     // Receipt mail should never delay the provider submission.
     const shippingDisplayAddress = shippingAddress
