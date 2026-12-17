@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { findUniqueGelatoOrderId, readGelatoOrderStatus } from "../lib/services/gelato-order-status";
+import { matchGelatoOrder, readGelatoOrderStatus } from "../lib/services/gelato-order-status";
 
 const expected = { orderId: "ic-order-1", providerOrderId: "gelato-order-1" };
 const shipped = {
@@ -78,10 +78,10 @@ test("reads package tracking from the order lookup shipment and retains delivery
 test("recovers one exact Gelato production order reference and ignores drafts", () => {
   const other = { ...shipped, id: "other", orderReferenceId: "different" };
   const draft = { ...shipped, id: "draft", orderType: "draft" };
-  assert.equal(findUniqueGelatoOrderId({ orders: [other, draft, shipped] }, expected.orderId), expected.providerOrderId);
-  assert.equal(findUniqueGelatoOrderId({ orders: [other, draft] }, expected.orderId), null);
-  assert.equal(findUniqueGelatoOrderId({ orders: [shipped, { ...shipped, id: "split" }] }, expected.orderId), null);
-  assert.equal(findUniqueGelatoOrderId({ orders: [shipped, ...Array(99).fill(other)] }, expected.orderId), null);
+  assert.deepEqual(matchGelatoOrder({ orders: [other, draft, shipped] }, expected.orderId), { kind: "found", id: expected.providerOrderId });
+  assert.deepEqual(matchGelatoOrder({ orders: [other, draft] }, expected.orderId), { kind: "absent" });
+  assert.deepEqual(matchGelatoOrder({ orders: [shipped, { ...shipped, id: "split" }] }, expected.orderId), { kind: "uncertain" });
+  assert.deepEqual(matchGelatoOrder({ orders: [shipped, ...Array(99).fill(other)] }, expected.orderId), { kind: "uncertain" });
   assert.equal(readGelatoOrderStatus({ ...shipped, customerReferenceId: "another-portrait" }, {
     ...expected, portraitId: "ours",
   }), null);

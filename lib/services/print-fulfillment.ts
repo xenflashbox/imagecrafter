@@ -137,6 +137,7 @@ interface ProdigiItem {
 
 interface ProdigiOrderRequest {
   merchantReference: string;
+  idempotencyKey: string;
   shippingMethod: "Budget" | "Standard" | "Express" | "Overnight";
   recipient: ProdigiRecipient;
   items: ProdigiItem[];
@@ -229,8 +230,10 @@ export interface ProdigiWebhookPayload {
 async function prodigiRequest<T>(
   method: "GET" | "POST",
   path: string,
-  body?: unknown
+  body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
+  if (!PRODIGI_API_KEY) throw new Error("Prodigi API is not configured");
   const url = `${PRODIGI_BASE_URL}${path}`;
   const res = await fetch(url, {
     method,
@@ -239,13 +242,21 @@ async function prodigiRequest<T>(
       "Content-Type": "application/json",
     },
     body: body ? JSON.stringify(body) : undefined,
+    signal,
+    cache: "no-store",
   });
 
   if (!res.ok) {
-    throw new Error(`Prodigi API error ${res.status} for ${method} ${path}`);
+    throw new Error(`Prodigi API returned HTTP ${res.status}`);
   }
 
   return res.json() as Promise<T>;
+}
+
+export async function searchProdigiOrders(orderIds: string[]): Promise<unknown> {
+  const query = new URLSearchParams({ top: "100" });
+  for (const id of orderIds) query.append("merchantReferences", id);
+  return prodigiRequest<unknown>("GET", `/orders?${query}`, undefined, AbortSignal.timeout(6000));
 }
 
 class GelatoApiError extends Error {
@@ -484,6 +495,7 @@ export async function createPrintFulfillmentOrder(
 
   const requestBody: ProdigiOrderRequest = {
     merchantReference: params.orderId,
+    idempotencyKey: `imagecrafter-${params.orderId}`,
     shippingMethod: "Budget",
     callbackUrl,
     recipient: {
@@ -517,7 +529,7 @@ export async function createPrintFulfillmentOrder(
 
   const response = await prodigiRequest<{
     outcome: string;
-    order: { id: string; status?: { stage?: string; issues?: unknown[] } };
+    order: { id: string; merchantReference?: string; idempotencyKey?: string; status?: { stage?: string; issues?: unknown[] } };
   }>("POST", "/Orders", requestBody);
 
   // Prodigi success outcomes (v4 docs): Created, CreatedWithIssues (order accepted
@@ -534,6 +546,12 @@ export async function createPrintFulfillmentOrder(
     throw new Error(
       `Prodigi returned success outcome "${response.outcome}" but no order id — refusing to treat as created`
     );
+  }
+
+  if (outcome === "alreadyexists" &&
+    (response.order.merchantReference !== params.orderId ||
+      response.order.idempotencyKey !== requestBody.idempotencyKey)) {
+    throw new Error("Prodigi replay did not match the submitted order");
   }
 
   if (outcome === "createdwithissues") {
@@ -578,7 +596,9 @@ export async function getProdigiOrderStatus(
 ): Promise<ProdigiOrderStatus> {
   const response = await prodigiRequest<{ outcome: string; order: ProdigiOrderStatus }>(
     "GET",
-    `/orders/${prodigiOrderId}`
+    `/orders/${encodeURIComponent(prodigiOrderId)}`,
+    undefined,
+    AbortSignal.timeout(6000),
   );
 
   if (response.outcome !== "Ok") {
