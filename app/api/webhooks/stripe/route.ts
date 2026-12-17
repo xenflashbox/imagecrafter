@@ -4,7 +4,7 @@
  * Handles Stripe webhook events for subscription management
  */
 
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { headers } from "next/headers";
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
@@ -52,8 +52,8 @@ async function sendPostPaymentEmail(what: string, send: () => Promise<unknown>) 
     return true;
   } catch (error) {
     console.error(
-      `[stripe-webhook] ${what} — PAYMENT SUCCEEDED BUT CONFIRMATION EMAIL FAILED:`,
-      error
+      `[stripe-webhook] ${what} — payment succeeded but confirmation email failed`,
+      error instanceof Error ? error.name : "UnknownError"
     );
     return false;
   }
@@ -582,43 +582,45 @@ async function handlePortraitCheckoutCompleted(
   const stylePackLabel = (order.portrait?.stylePackSlug || "Portrait").replace(/-/g, " ");
   const styleVariantLabel = (order.portrait?.styleVariantSlug || "").replace(/-/g, " ");
 
-  // Ad-platform Purchase — attribution (ttclid/ttp/fbc/fbp) carried via
-  // session metadata from /api/orders/create since the webhook has no
-  // browser context.
-  await trackTikTokEvent({
-    event: "Purchase",
-    eventId: `purchase_${order.id}`,
-    email: customerEmail,
-    ttclid: session.metadata?.ttclid || null,
-    ttp: session.metadata?.ttp || null,
-    value: order.amount / 100,
-    currency: (order.currency || "usd").toUpperCase(),
-    contentId: order.portraitId,
-    contentName: `${stylePackLabel} ${styleVariantLabel}`.trim(),
-    url: `${BASE_URL}/portraits/${order.portraitId}/success`,
-  });
-  await trackMetaEvent({
-    event: "Purchase",
-    eventId: `purchase_${order.id}`,
-    email: customerEmail,
-    fbc: session.metadata?.fbc || null,
-    fbp: session.metadata?.fbp || null,
-    value: order.amount / 100,
-    currency: (order.currency || "usd").toUpperCase(),
-    contentId: order.portraitId,
-    contentName: `${stylePackLabel} ${styleVariantLabel}`.trim(),
-    url: `${BASE_URL}/portraits/${order.portraitId}/success`,
-  });
+  // Run secondary integrations after the fulfillment response so their
+  // latency or failure cannot strand a paid portrait.
+  after(async () => {
+    const tracking = {
+      event: "Purchase" as const,
+      eventId: `purchase_${order.id}`,
+      email: customerEmail,
+      value: order.amount / 100,
+      currency: (order.currency || "usd").toUpperCase(),
+      contentId: order.portraitId,
+      contentName: `${stylePackLabel} ${styleVariantLabel}`.trim(),
+      url: `${BASE_URL}/portraits/${order.portraitId}/success`,
+    };
+    const results = await Promise.allSettled([
+      trackTikTokEvent({
+        ...tracking,
+        ttclid: session.metadata?.ttclid || null,
+        ttp: session.metadata?.ttp || null,
+      }),
+      trackMetaEvent({
+        ...tracking,
+        fbc: session.metadata?.fbc || null,
+        fbp: session.metadata?.fbp || null,
+      }),
+      captureBuyer({
+        stripeSessionId: session.id,
+        email: customerEmail,
+        purchasedAt,
+        name: customerName,
+        purchaseType: order.type === "print" ? "print" : "digital",
+        subjectType: order.portrait?.subjectType,
+        style: tracking.contentName,
+        orderId: order.id,
+      }),
+    ]);
 
-  await captureBuyer({
-    stripeSessionId: session.id,
-    email: customerEmail,
-    purchasedAt,
-    name: customerName,
-    purchaseType: order.type === "print" ? "print" : "digital",
-    subjectType: order.portrait?.subjectType,
-    style: `${stylePackLabel} ${styleVariantLabel}`.trim(),
-    orderId: order.id,
+    if (results.some((result) => result.status === "rejected")) {
+      console.error("[stripe-webhook] Purchase follow-up integration failed", { orderId });
+    }
   });
 
   if (order.type === "digital") {
@@ -640,11 +642,14 @@ async function handlePortraitCheckoutCompleted(
       })
     );
 
-    if (sent) {
-      console.log(`[stripe-webhook] Digital order ${orderId} paid — download email sent to ${customerEmail}`);
-    }
+    await logAnalyticsEvent({
+      eventName: sent ? "digital_delivery_email_sent" : "digital_delivery_email_failed",
+      orderId,
+      portraitId: order.portraitId,
+      stripeSessionId: session.id,
+    });
   } else {
-    // Send the payment confirmation before print production starts.
+    // Receipt mail should never delay the provider submission.
     const shippingDisplayAddress = shippingAddress
       ? [
           shippingAddress.line1,
@@ -656,25 +661,32 @@ async function handlePortraitCheckoutCompleted(
           .join("\n")
       : "Shipping address pending";
 
-    const sent = await sendPostPaymentEmail(`Print order ${orderId}`, () =>
-      sendPrintPurchaseEmail({
-        to: customerEmail,
-        name: customerName,
-        orderRef: orderId.slice(0, 8).toUpperCase(),
-        stylePackName: stylePackLabel,
-        styleVariantName: styleVariantLabel,
-        printSize: order.printSize || "Custom",
-        amount: order.amount,
-        currency: order.currency,
-        shippingName: shippingDetails?.name || customerName || "",
-        shippingAddress: shippingDisplayAddress,
-        previewImageUrl: order.portrait?.previewImageUrl || undefined,
-      })
-    );
+    after(async () => {
+      const sent = await sendPostPaymentEmail(`Print order ${orderId}`, () =>
+        sendPrintPurchaseEmail({
+          to: customerEmail,
+          name: customerName,
+          orderRef: orderId.slice(0, 8).toUpperCase(),
+          stylePackName: stylePackLabel,
+          styleVariantName: styleVariantLabel,
+          printSize: order.printSize || "Custom",
+          amount: order.amount,
+          currency: order.currency,
+          shippingName: shippingDetails?.name || customerName || "",
+          shippingAddress: shippingDisplayAddress,
+          previewImageUrl: order.portrait?.previewImageUrl || undefined,
+        })
+      );
 
-    if (sent) {
-      console.log(`[stripe-webhook] Print order ${orderId} paid — confirmation email sent to ${customerEmail}`);
-    }
+      if (!sent) {
+        await logAnalyticsEvent({
+          eventName: "print_confirmation_email_failed",
+          orderId,
+          portraitId: order.portraitId,
+          stripeSessionId: session.id,
+        });
+      }
+    });
 
     // --- PRINT FULFILLMENT ---
     // A print needs the ×4 UPSCALED hi-res — the preview path stores only the
