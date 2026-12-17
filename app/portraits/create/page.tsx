@@ -838,6 +838,8 @@ function StepIndicator({ current }: { current: Step }) {
 function CreatePortraitContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const requestedPack = searchParams.get("pack");
+  const requestedVariant = searchParams.get("variant");
   const { isSignedIn } = useAuth();
 
   const [step, setStep] = useState<Step>("upload");
@@ -899,17 +901,20 @@ function CreatePortraitContent() {
         return null;
       }
 
-      setStylePacks(packsData.stylePacks);
-      setSelectedPack(packsData.stylePacks[0]);
-      setSelectedVariant(packsData.stylePacks[0].variants[0] || null);
-      return packsData.stylePacks as StylePack[];
+      const packs: StylePack[] = packsData.stylePacks;
+      const pack = packs.find((entry) => entry.slug === requestedPack) || packs[0];
+      const variant = pack.variants.find((entry) => entry.slug === requestedVariant);
+      setStylePacks(packs);
+      setSelectedPack(pack);
+      setSelectedVariant(variant || pack.variants[0] || null);
+      return packs;
     } catch {
       setPacksError("Network error loading styles. Please check your connection and try again.");
       return null;
     } finally {
       setPacksLoading(false);
     }
-  }, []);
+  }, [requestedPack, requestedVariant]);
 
   // Restore the server-owned job on mount. localStorage survives OAuth,
   // mobile tab eviction, and browser restarts; sessionStorage does not.
@@ -923,8 +928,7 @@ function CreatePortraitContent() {
     const legacyId = sessionStorage.getItem(PORTRAIT_ID_KEY);
     const savedPortraitId =
       searchParams.get("portraitId") ||
-      localStorage.getItem(PORTRAIT_ID_KEY) ||
-      legacyId;
+      (requestedPack ? null : localStorage.getItem(PORTRAIT_ID_KEY) || legacyId);
     const savedPreviewUrl =
       localStorage.getItem(PREVIEW_URL_KEY) ||
       sessionStorage.getItem(PREVIEW_URL_KEY);
@@ -1005,7 +1009,7 @@ function CreatePortraitContent() {
         }
       }
     })();
-  }, [searchParams, loadStylePacks]);
+  }, [searchParams, requestedPack, loadStylePacks]);
 
   // Persist only durable URLs. Blob URLs stop working as soon as a mobile tab
   // is evicted, which was another reason restored uploads appeared missing.
@@ -1151,7 +1155,9 @@ function CreatePortraitContent() {
       });
 
       // Update URL with portraitId for session persistence
-      router.replace(`/portraits/create?portraitId=${data.portraitId}`, { scroll: false });
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.set("portraitId", data.portraitId);
+      router.replace(`/portraits/create?${nextParams}`, { scroll: false });
 
       // Load style packs
       await loadStylePacks();
