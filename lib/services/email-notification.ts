@@ -370,27 +370,33 @@ export async function sendShippingUpdateEmail(
 ): Promise<void> {
   const { to, name, orderRef, trackingNumber, trackingUrl, carrier } = params;
 
+  const escapeHtml = (value: string) => value
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
   const body = `
     <h2 style="margin:0 0 8px;color:#111827;font-size:22px;font-weight:700;">Your print is on its way! 📦</h2>
     <p style="margin:0 0 24px;color:#6b7280;font-size:15px;">
-      Hi ${name ? name : "there"},<br/>
+      Hi ${escapeHtml(name || "there")},<br/>
       Your museum-quality portrait print has shipped.
     </p>
 
     <div style="text-align:center;margin-bottom:24px;">
-      <a href="${trackingUrl}"
+      <a href="${escapeHtml(trackingUrl)}"
          style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:16px 40px;border-radius:10px;">
         📦 Track Your Package
       </a>
     </div>
 
     <p style="text-align:center;color:#6b7280;font-size:13px;margin-top:8px;">
-      Carrier: ${carrier} · Tracking #: ${trackingNumber}
+      Carrier: ${escapeHtml(carrier)} · Tracking #: ${escapeHtml(trackingNumber)}
     </p>
 
     <div style="border-top:1px solid #e5e7eb;padding-top:20px;margin-top:20px;">
       <p style="margin:0;color:#9ca3af;font-size:13px;">
-        <strong>Order reference:</strong> ${orderRef}
+        <strong>Order reference:</strong> ${escapeHtml(orderRef)}
       </p>
     </div>
   `;
