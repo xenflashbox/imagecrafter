@@ -362,6 +362,7 @@ export interface ShippingUpdateEmailParams {
   trackingNumber: string;
   trackingUrl: string;
   carrier: string;
+  delivered?: boolean;
 }
 
 export async function sendShippingUpdateEmail(
@@ -375,17 +376,18 @@ export async function sendShippingUpdateEmail(
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
+  const status = params.delivered ? "has been delivered" : "has shipped";
   const body = `
-    <h2 style="margin:0 0 8px;color:#111827;font-size:22px;font-weight:700;">Your print is on its way! 📦</h2>
+    <h2 style="margin:0 0 8px;color:#111827;font-size:22px;font-weight:700;">${params.delivered ? "Your print has arrived" : "Your print is on its way!"} 📦</h2>
     <p style="margin:0 0 24px;color:#6b7280;font-size:15px;">
       Hi ${escapeHtml(name || "there")},<br/>
-      Your museum-quality portrait print has shipped.
+      Your portrait print ${status}.
     </p>
 
     <div style="text-align:center;margin-bottom:24px;">
       <a href="${escapeHtml(trackingUrl)}"
          style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;padding:16px 40px;border-radius:10px;">
-        📦 Track Your Package
+        📦 ${params.delivered ? "View tracking details" : "Track Your Package"}
       </a>
     </div>
 
@@ -403,8 +405,8 @@ export async function sendShippingUpdateEmail(
   await getTransport().sendMail({
     from: EMAIL_FROM,
     to,
-    subject: `Your portrait print is on the way — ImageCrafter`,
-    html: baseLayout("Your Print Has Shipped", body),
+    subject: `Your portrait print ${status} — ImageCrafter`,
+    html: baseLayout(params.delivered ? "Your Print Has Arrived" : "Your Print Has Shipped", body),
   });
 }
 

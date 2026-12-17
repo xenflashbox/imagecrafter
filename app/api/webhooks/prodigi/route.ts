@@ -57,8 +57,6 @@ export async function POST(request: NextRequest) {
     select: {
       id: true,
       type: true,
-      email: true,
-      name: true,
       portraitId: true,
       fulfillmentProvider: true,
       fulfillmentOrderId: true,

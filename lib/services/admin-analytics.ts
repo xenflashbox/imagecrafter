@@ -194,6 +194,7 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
           "checkout_expired",
           "payment_failed",
           "print_fulfillment_failed",
+          "shipping_notification_failed",
           "digital_delivery_email_failed",
           "meta_capi_rejected",
           "meta_capi_failed",

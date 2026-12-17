@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { logAnalyticsEvent } from "./analytics";
-import { sendShippingUpdateEmail } from "./email-notification";
+import { deliverShippingNotification, queueShippingNotification } from "./shipping-notification";
 import { matchGelatoOrder, readGelatoOrderStatus } from "./gelato-order-status";
 import { getGelatoOrder, getProdigiOrderStatus, isProdigiSandbox, searchGelatoOrders, searchProdigiOrders } from "./print-fulfillment";
 
@@ -14,8 +14,6 @@ const TERMINAL_STATUSES = ["gelato:failed", "gelato:canceled", "gelato:cancelled
 type ReconciliationOrder = {
   id: string;
   portraitId: string;
-  email: string;
-  name: string | null;
   fulfillmentOrderId: string | null;
 };
 
@@ -77,28 +75,16 @@ async function reconcileOrder(order: ReconciliationOrder, verified?: NonNullable
         data: { trackingUrl: state.trackingUrl },
       });
     }
+    if (result.count) await queueShippingNotification(tx, order, state.carrier);
     return result.count > 0;
   });
 
-  if (shipmentStage === "shipped" && trackingRecorded && state.trackingNumber && order.email) {
-    try {
-      await sendShippingUpdateEmail({
-        to: order.email,
-        name: order.name || undefined,
-        orderRef: order.id.slice(0, 8).toUpperCase(),
-        trackingNumber: state.trackingNumber,
-        trackingUrl: state.trackingUrl || `https://www.google.com/search?q=${encodeURIComponent(state.trackingNumber)}`,
-        carrier: state.carrier,
-      });
-    } catch {
-      await logAnalyticsEvent({
-        eventName: "shipping_notification_failed",
-        orderId: order.id,
-        portraitId: order.portraitId,
-        metadata: { provider: "gelato" },
-      });
-    }
+  if (trackingRecorded) {
+    await deliverShippingNotification(order.id).catch(() => {
+      console.error("[shipping-notification] Queued delivery awaits retry");
+    });
   }
+
 }
 
 async function recoverMissingPrintReferences() {
@@ -122,8 +108,6 @@ async function recoverMissingPrintReferences() {
     select: {
       id: true,
       portraitId: true,
-      email: true,
-      name: true,
       updatedAt: true,
       fulfillmentProvider: true,
       fulfillmentStatus: true,
@@ -231,7 +215,7 @@ async function syncRecoveredProdigiOrders() {
     },
     orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
     take: BATCH_SIZE,
-    select: { id: true, portraitId: true, email: true, name: true, fulfillmentOrderId: true },
+    select: { id: true, portraitId: true, fulfillmentOrderId: true },
   });
   const results = await Promise.allSettled(orders.map(async (order) => {
     if (!order.fulfillmentOrderId) return;
@@ -270,8 +254,6 @@ export async function reconcileGelatoOrders() {
     select: {
       id: true,
       portraitId: true,
-      email: true,
-      name: true,
       fulfillmentOrderId: true,
     },
   });
