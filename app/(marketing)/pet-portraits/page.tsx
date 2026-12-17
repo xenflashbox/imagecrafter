@@ -231,7 +231,7 @@ export default async function PetPortraitsPage() {
             {[
               ["What photo works best?", "Choose a clear photo of one dog or cat with their face visible. A phone photo in natural light works well."],
               ["Is the preview free?", "Yes. You can see a watermarked preview without an account or payment card."],
-              ["What happens to my photo?", "Preview portraits may be selected for the public gallery. Buying the portrait makes it private. Read our privacy policy for details."],
+              ["What happens to my photo?", "Unpaid pet previews may appear in the public gallery. Purchasing removes the preview from that gallery. Read our privacy policy for details."],
             ].map(([question, answer]) => (
               <details key={question} className="py-4">
                 <summary className="cursor-pointer font-semibold">{question}</summary>
