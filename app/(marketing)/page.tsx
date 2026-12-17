@@ -12,6 +12,7 @@
  * SEO: full Open Graph, Twitter Card, JSON-LD.
  */
 
+import { petArtworkUrl, petExamples, petSourceUrl, petStylePath, petStyles } from "@/lib/pet-portrait-styles";
 import { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
@@ -105,41 +106,20 @@ function offersSchema(digital: CatalogPrice, packs: PackPrice[]) {
   };
 }
 
-// Real before/after pairs — actual production two-step pipeline outputs,
-// hosted on R2 CDN (gallery v4, uploaded by scripts/gallery/upload-pets.ts).
-// Not stock, not mock. Pets lead: they are the strongest renders we have and
-// the biggest winnable search terms (dog painting 5.9k, cat portrait 2.9k).
-const GALLERY_CDN = "https://images.imagecrafter.app/gallery/v4";
-const STYLE_LABELS = [
-  { slug: "oil-painting", name: "Oil Painting", pack: "Fine Art" },
-  { slug: "baroque", name: "Baroque", pack: "Royal Gallery" },
-  { slug: "disco", name: "Disco", pack: "Time Traveler" },
-];
+const PET_SHOWCASE = petExamples.map((subject) => ({
+  subject: subject.slug,
+  label: subject.name,
+  before: petSourceUrl(subject),
+  afters: petStyles.map((style) => ({
+    slug: style.variant,
+    name: style.name,
+    url: petArtworkUrl(subject, style),
+    href: petStylePath(style),
+  })),
+}));
 
-function showcase(subject: string, label: string) {
-  return {
-    subject,
-    label,
-    before: `${GALLERY_CDN}/before/${subject}.jpg`,
-    afters: STYLE_LABELS.map((s) => ({
-      ...s,
-      url: `${GALLERY_CDN}/after/${subject}--${s.slug}.jpg`,
-    })),
-  };
-}
-
-const SHOWCASE = [
-  showcase("d-dog-corgi", "Corgi"),
-  showcase("d-cat-orange", "Orange tabby"),
-  showcase("d-dog-terrier-scruffy", "Terrier"),
-  showcase("d-woman-20s-braids", "Portrait"),
-  showcase("d-man-50s-beard", "Portrait"),
-  showcase("d-woman-60s-silver", "Portrait"),
-];
-
-// The hero pair. Corgi → Baroque is the single strongest render in the set.
-const HERO = SHOWCASE[0];
-const HERO_AFTER = HERO.afters[1];
+const HERO = PET_SHOWCASE.find((row) => row.subject === "d-dog-corgi")!;
+const HERO_AFTER = HERO.afters.find((style) => style.slug === "baroque")!;
 
 // =============================================================================
 // DATA FETCHING
@@ -379,22 +359,17 @@ export default async function LandingPage() {
         ================================================================ */}
         <section id="results" className="py-10 px-6 border-t border-rim">
           <div className="max-w-7xl mx-auto">
-            <div className="text-center mb-14">
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-surface border border-rim text-positive text-sm mb-4">
-                <Camera className="w-3.5 h-3.5" />
-                Real results — one photo, {stylePacks.length} styles to choose from
-              </div>
+            <div className="text-center mb-10">
               <h2 className="font-display text-4xl md:text-5xl font-light mb-4">
-                From One Photo to Any Style
+                Same Pet, Three Portrait Styles
               </h2>
               <p className="text-ink-subtle max-w-xl mx-auto">
-                Every portrait below came from the single snapshot beside it —
-                the same pipeline your photo goes through.
+                Compare Oil on Canvas, Watercolor, and Baroque Royalty on the same dog and cat. Choose a style to see more or try it with your own photo.
               </p>
             </div>
 
             <div className="flex flex-col gap-14">
-              {SHOWCASE.map((row, rowIndex) => (
+              {PET_SHOWCASE.map((row, rowIndex) => (
                 <div key={row.subject}>
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
                     {/* Before */}
@@ -416,25 +391,30 @@ export default async function LandingPage() {
                     {/* Afters */}
                     {row.afters.map((item) => (
                       <figure key={item.slug} className="group">
-                        <div className="artframe relative overflow-hidden">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={item.url}
-                            alt={`${row.label} rendered as a ${item.name} portrait`}
-                            loading="lazy"
-                            className="w-full aspect-[3/4] object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
-                        </div>
-                        <figcaption className="mt-2 text-xs">
-                          <span className="font-medium">{item.name}</span>
-                          <span className="text-ink-subtle"> · {item.pack}</span>
-                        </figcaption>
+                        <Link href={item.href} className="block underline-offset-4 hover:underline">
+                          <div className="artframe relative overflow-hidden">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={item.url}
+                              alt={`${row.label} rendered in ${item.name}`}
+                              loading="lazy"
+                              className="w-full aspect-[3/4] object-cover group-hover:scale-105 transition-transform duration-500"
+                            />
+                          </div>
+                          <span className="mt-2 block text-sm font-medium">{item.name}</span>
+                        </Link>
                       </figure>
                     ))}
                   </div>
                 </div>
               ))}
             </div>
+            <p className="mt-8 text-center text-sm text-ink-muted">
+              Making a portrait of a person?{" "}
+              <Link href="/portrait-gifts" className="font-semibold underline underline-offset-4">
+                See single-person portrait examples
+              </Link>.
+            </p>
           </div>
         </section>
 
