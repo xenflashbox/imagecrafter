@@ -13,15 +13,12 @@
 
 import { createHmac, timingSafeEqual } from "crypto";
 
-const SECRET =
-  process.env.DOWNLOAD_TOKEN_SECRET ||
-  process.env.STRIPE_WEBHOOK_SECRET ||
-  "fallback-dev-secret";
-
 const EXPIRY_HOURS = parseInt(process.env.PORTRAIT_DOWNLOAD_EXPIRY_HOURS || "72");
 
 function sign(data: string): string {
-  return createHmac("sha256", SECRET).update(data).digest("hex");
+  const secret = process.env.DOWNLOAD_TOKEN_SECRET || process.env.STRIPE_WEBHOOK_SECRET;
+  if (!secret) throw new Error("Download token signing is not configured");
+  return createHmac("sha256", secret).update(data).digest("hex");
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -56,12 +53,9 @@ export function validateDownloadToken(token: string): TokenValidationResult {
     if (parts.length !== 3) return { valid: false, error: "malformed" };
 
     const [orderId, expiresAtStr, providedHmac] = parts;
-    const expiresAt = parseInt(expiresAtStr, 10);
+    const expiresAt = Number(expiresAtStr);
 
-    if (isNaN(expiresAt)) return { valid: false, error: "malformed" };
-
-    // Check expiry
-    if (Date.now() > expiresAt) return { valid: false, error: "expired" };
+    if (!orderId || !/^\d+$/.test(expiresAtStr) || !Number.isSafeInteger(expiresAt)) return { valid: false, error: "malformed" };
 
     // Verify HMAC
     const expectedHmac = sign(`${orderId}.${expiresAtStr}`);
@@ -69,19 +63,11 @@ export function validateDownloadToken(token: string): TokenValidationResult {
       return { valid: false, error: "invalid" };
     }
 
+    if (Date.now() > expiresAt) return { valid: false, error: "expired" };
     return { valid: true, orderId };
   } catch {
     return { valid: false, error: "malformed" };
   }
-}
-
-/**
- * Direct download URL. Fetching it consumes one of the order's downloads, so
- * it is only safe behind a control the customer physically clicks in our own UI.
- */
-export function buildDownloadUrl(orderId: string, baseUrl: string): string {
-  const token = generateDownloadToken(orderId);
-  return `${baseUrl}/api/orders/download?token=${token}&confirm=1`;
 }
 
 /**

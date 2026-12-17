@@ -10,6 +10,7 @@ import { r2Client, isR2Available } from "@/lib/r2";
 import {
   PutObjectCommand,
   HeadObjectCommand,
+  GetObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
@@ -252,9 +253,33 @@ export async function uploadPortraitPreview(
   }
 }
 
+/** Sign the stored portrait object, including legacy deterministic filenames. */
+export async function signPortraitDownload(storedUrl: string, portraitId: string) {
+  if (!r2Client || !PUBLIC_URL) return null;
+
+  const origin = PUBLIC_URL.replace(/\/$/, "");
+  const prefix = `${origin}/portraits/hires/${portraitId}-v`;
+  if (!storedUrl.startsWith(prefix) ||
+      !/^\d+(?:-[a-f0-9-]{36})?-hires\.png$/.test(storedUrl.slice(prefix.length))) {
+    return null;
+  }
+
+  const key = storedUrl.slice(origin.length + 1);
+  const object = await inspectStoredObject(key);
+  if (!object.exists) return null;
+
+  return getSignedUrl(r2Client, new GetObjectCommand({
+    Bucket: BUCKET_NAME,
+    Key: key,
+    ResponseContentType: "image/png",
+    ResponseContentDisposition: 'attachment; filename="imagecrafter-portrait.png"',
+    ResponseCacheControl: "private, no-store",
+  }), { expiresIn: 90 });
+}
+
 /**
  * Upload the purchased hi-res portrait (no watermark) to R2.
- * Path: portraits/hires/{portraitId}-v{version}-hires.png (private — not publicly linked until purchased)
+ * Use an opaque filename so the public preview does not reveal the hi-res path.
  */
 export async function uploadPortraitHiRes(
   buffer: Buffer,
@@ -266,7 +291,7 @@ export async function uploadPortraitHiRes(
   }
 
   // Include version in filename for consistency with preview
-  const key = `portraits/hires/${portraitId}-v${version}-hires.png`;
+  const key = `portraits/hires/${portraitId}-v${version}-${randomUUID()}-hires.png`;
 
   try {
     const command = new PutObjectCommand({

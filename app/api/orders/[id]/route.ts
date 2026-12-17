@@ -13,7 +13,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { buildDownloadUrl } from "@/lib/services/download-token";
+import { buildDownloadPageUrl } from "@/lib/services/download-token";
 import { cookies } from "next/headers";
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL || "https://imagecrafter.app";
@@ -96,7 +96,7 @@ export async function GET(
     const expired = order.downloadExpiresAt ? new Date() > order.downloadExpiresAt : false;
 
     if (remaining > 0 && !expired) {
-      downloadUrl = buildDownloadUrl(order.id, BASE_URL);
+      downloadUrl = buildDownloadPageUrl(order.id, BASE_URL);
       downloadAvailable = true;
     }
   }

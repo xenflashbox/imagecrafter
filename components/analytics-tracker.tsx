@@ -9,10 +9,11 @@ export function AnalyticsTracker() {
   const lastTracked = useRef<string | null>(null);
 
   useEffect(() => {
-    captureAttribution();
-  }, []);
+    if (pathname !== "/download") captureAttribution();
+  }, [pathname]);
 
   useEffect(() => {
+    if (pathname === "/download") return;
     const path = `${window.location.pathname}${window.location.search}`;
     if (lastTracked.current === path) return;
     lastTracked.current = path;
