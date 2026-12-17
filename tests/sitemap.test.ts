@@ -20,6 +20,7 @@ test("sitemap paginates and excludes private, noindex and noncanonical pages", a
   assert.deepEqual(pages, [1, 2]);
   assert.ok(urls.includes("https://imagecrafter.app/pet-portraits/styles/oil-painting"));
   assert.ok(urls.includes("https://imagecrafter.app/pet-portraits/styles/baroque"));
+  assert.ok(urls.includes("https://imagecrafter.app/pet-portraits/styles/watercolor"));
   assert.ok(urls.includes("https://imagecrafter.app/blog/visible"));
   assert.ok(urls.includes("https://imagecrafter.app/blog/second-page"));
   assert.ok(urls.includes("https://imagecrafter.app/blog/author/writer"));

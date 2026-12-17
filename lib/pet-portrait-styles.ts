@@ -18,6 +18,17 @@ export const petStyles = [
     exampleDetail: "Look at the tabby’s forehead stripes and the corgi’s white blaze. Those markings help you judge the likeness when you compare your preview to the original.",
   },
   {
+    slug: "watercolor",
+    name: "Watercolor",
+    pack: "fine-art",
+    variant: "watercolor",
+    title: "Custom Watercolor Pet Portrait",
+    description: "Soft color washes, visible paper texture, and space around the portrait. A lighter treatment that keeps the face in focus.",
+    composition: "Transparent washes soften the edges of the portrait, leaving room for the paper to show through. The strongest detail is around the eyes and markings, with a light background that keeps the focus on your pet.",
+    photoTip: "Use a sharp photo in even natural light, with some room around the ears. If your pet has dark fur, choose a photo where you can still see the eyes, nose, and coat texture.",
+    exampleDetail: "Compare the original coat pattern with the painted version. Look at the tabby’s forehead stripes and the corgi’s white blaze first, then check the shape of the eyes and ears.",
+  },
+  {
     slug: "baroque",
     name: "Baroque Royalty",
     pack: "royal-gallery",
@@ -42,6 +53,7 @@ export function petStylePreviewPath(style: PetStyle) {
 }
 
 export function petArtworkUrl(subject: PetExample, style: PetStyle) {
+  if (style.variant === "watercolor") return `/marketing/pet-portraits/watercolor/${subject.slug}.webp`;
   return `${GALLERY}/after/${subject.slug}--${style.variant}.jpg`;
 }
 

@@ -153,7 +153,7 @@ export default async function PetPortraitsPage() {
       <section id="pet-styles" aria-labelledby="pet-styles-heading" className="scroll-mt-20 border-y border-rim bg-surface px-5 py-14 sm:px-8 lg:py-20">
         <div className="mx-auto max-w-6xl">
           <h2 id="pet-styles-heading" className="font-display text-4xl font-light sm:text-5xl">Find their style</h2>
-          <p className="mt-3 max-w-lg text-ink-muted">Compare two styles on the same dog and cat. Each portrait is a real ImageCrafter example.</p>
+          <p className="mt-3 max-w-lg text-ink-muted">Compare three styles on the same dog and cat. Each portrait is a real ImageCrafter example.</p>
           <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
             {examples.map((subject) => (
               <figure key={subject.slug} className="flex items-center gap-2">
@@ -168,7 +168,7 @@ export default async function PetPortraitsPage() {
               </figure>
             ))}
           </div>
-          <div className="mt-6 grid gap-8 lg:grid-cols-2">
+          <div className="mt-6 grid gap-8 md:grid-cols-2 xl:grid-cols-3">
             {styles.map((style) => (
               <article key={style.variant} className="border border-rim bg-canvas p-4 sm:p-6">
                 <h3 className="font-display text-3xl">{style.name}</h3>
@@ -181,7 +181,7 @@ export default async function PetPortraitsPage() {
                         alt={`${subject.name} portrait in ${style.name}`}
                         width={896}
                         height={1152}
-                        sizes="(min-width: 1024px) 24vw, 46vw"
+                        sizes="(min-width: 1280px) 17vw, (min-width: 768px) 24vw, 46vw"
                         className="aspect-[4/5] w-full border border-rim object-cover"
                       />
                       <figcaption className="mt-2 text-xs text-ink-muted">{subject.name}</figcaption>

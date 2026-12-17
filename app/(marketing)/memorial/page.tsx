@@ -129,6 +129,12 @@ export default async function MemorialPage() {
             </figure>
           ))}
         </div>
+        <p className="mx-auto mt-8 max-w-2xl text-center text-sm text-ink-muted">
+          Looking for a lighter pet memorial portrait?{" "}
+          <Link href="/pet-portraits/styles/watercolor" className="font-semibold underline underline-offset-4">
+            See the Watercolor examples
+          </Link>
+        </p>
       </section>
 
       <section className="border-y border-rim bg-surface px-6 py-20">
