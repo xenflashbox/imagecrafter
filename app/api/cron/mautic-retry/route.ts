@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { pushContact } from "@/lib/services/mautic";
 import { deliverMauticCapture } from "@/lib/services/mautic-delivery";
+import { retryShippingNotifications } from "@/lib/services/shipping-notification";
 import { retryDigitalDeliveries } from "@/lib/services/digital-delivery";
 import { reconcileGelatoOrders } from "@/lib/services/reconcile-gelato-orders";
 
@@ -39,6 +40,11 @@ export async function GET(request: NextRequest) {
 
   const digital = retryDigitalDeliveries().catch(() => {
     console.error("[digital-delivery] Could not process email retries");
+    return { checked: 0, sent: 0, failed: 0, unavailable: true };
+  });
+
+  const shipping = retryShippingNotifications().catch(() => {
+    console.error("[shipping-notification] Could not process email retries");
     return { checked: 0, sent: 0, failed: 0, unavailable: true };
   });
 
@@ -85,5 +91,6 @@ export async function GET(request: NextRequest) {
     exhausted,
     gelato: await gelato,
     digital: await digital,
+    shipping: await shipping,
   });
 }
