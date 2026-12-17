@@ -159,6 +159,12 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     );
   }
+  const frame = searchParams.get("frame");
+  const wrap = searchParams.get("wrap");
+  if (catalogProduct && ((frame && !catalogProduct.frameOptions?.some((option) => option === frame)) ||
+      (wrap && wrap !== catalogProduct.defaultWrap))) {
+    return NextResponse.json({ success: false, error: "That print option is unavailable." }, { status: 400 });
+  }
   const priceSku = type === "digital" ? DIGITAL_SKU : catalogProduct!.sku;
   let amountCents: number;
   try {
@@ -178,8 +184,7 @@ export async function GET(request: NextRequest) {
   const variantLabel = portrait.styleVariantSlug?.replace(/-/g, " ") || "";
 
   // Frame/wrap from print-options page
-  const frameParam = searchParams.get("frame") || catalogProduct?.defaultFrame || null;
-  const wrapParam = searchParams.get("wrap") || catalogProduct?.defaultWrap || null;
+  const frameParam = catalogProduct ? frame || catalogProduct.defaultFrame || null : null;
 
   const productName =
     type === "digital"

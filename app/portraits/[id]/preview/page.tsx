@@ -160,10 +160,11 @@ export default async function PortraitPreviewPage({ params }: Props) {
   // Pack credits (signed-in users only — packs require an account)
   const creditBalance = userId ? await getCreditBalance(userId) : 0;
 
+  const showPrintOptions = printCheckoutEnabled();
   const [packs, digital, printPrices] = await Promise.all([
     getPackCatalog(),
     getPrice(DIGITAL_SKU),
-    printCheckoutEnabled() ? getPrices(PRINT_TEASER_SKUS) : Promise.resolve([]),
+    showPrintOptions ? getPrices(PRINT_TEASER_SKUS).catch(() => []) : Promise.resolve([]),
   ]);
 
   return (
@@ -345,7 +346,7 @@ export default async function PortraitPreviewPage({ params }: Props) {
               )}
 
               {/* Print options */}
-              {printCheckoutEnabled() && <div>
+              {printPrices.length > 0 && <div>
                 <h3 className="mb-3 flex items-center gap-2 font-semibold">
                   <Printer className="size-4 text-accent" /> Museum-Quality Print
                 </h3>
@@ -371,7 +372,9 @@ export default async function PortraitPreviewPage({ params }: Props) {
                   ))}
                 </div>
                 <p className="mt-2 text-center text-xs text-ink-faint">
-                  Canvas, framed, and art print options · Ships worldwide
+                  <Link href={`/portraits/${portrait.id}/print-options`} className="underline underline-offset-4">
+                    View all paper, frame, and canvas options
+                  </Link>
                 </p>
               </div>}
 
