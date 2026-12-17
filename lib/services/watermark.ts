@@ -75,9 +75,10 @@ export async function applyWatermark(
 
     const watermarkSvg = Buffer.from(`
       <svg xmlns="http://www.w3.org/2000/svg" width="${rw}" height="${rh}">
-        <g fill="none" stroke="white" stroke-width="1.15" stroke-linecap="round"
-          stroke-linejoin="round" opacity="${WATERMARK_OPACITY}">
-          ${tiles.join("")}
+        <defs><g id="marks">${tiles.join("")}</g></defs>
+        <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <use href="#marks" stroke="#211b18" stroke-width="2.65" opacity="${WATERMARK_OPACITY}"/>
+          <use href="#marks" stroke="white" stroke-width="1.15" opacity="${WATERMARK_OPACITY}"/>
         </g>
       </svg>
     `);

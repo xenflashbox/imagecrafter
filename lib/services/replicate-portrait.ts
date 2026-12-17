@@ -32,6 +32,7 @@ export interface FaceIntoSceneParams {
   /** Public URL of the generic stand-in scene (image 2). */
   sceneUrl: string;
   subjectKind: "person" | "pet";
+  naturalPetComposition?: boolean;
   /**
    * Anchored age band from the analysis. The swap regularises very young
    * subjects toward an older child — a 3-year-old came back looking 6-7 even
@@ -87,10 +88,14 @@ export function isFacePreservationAvailable(): boolean {
 // hairline in 4/4 renaissance swaps, deleting a top identity cue.
 function faceIntoScenePrompt(
   kind: FaceIntoSceneParams["subjectKind"],
-  subjectAge?: string
+  subjectAge?: string,
+  naturalPetComposition?: boolean
 ): string {
   if (kind === "pet") {
-    return "Place the animal from image 1 into the scene shown in image 2. Completely ignore the background from image 1. It wears the collar and attire from image 2, takes the pose from image 2, and is rendered fully in the artistic style of image 2, with image 2's complete background and lighting. The animal's face and identity remain exactly as in image 1 — identical facial structure, fur color and markings, eyes, and natural ear shape.";
+    const neckline = naturalPetComposition
+      ? "Render a bare neck and shoulders covered in the animal's natural fur. Omit collars, bows, ruffs, clothing, and jewelry from both images."
+      : "Keep any collar or attire visible in image 2.";
+    return `Place the animal from image 1 into the scene shown in image 2. Completely ignore the background from image 1. ${neckline} Use image 2's pose, artistic style, background and lighting. The animal's face and identity remain exactly as in image 1 — identical facial structure, fur color and markings, eyes, and natural ear shape.`;
   }
   const base =
     "Place the person from image 1 into the scene shown in image 2. Completely ignore the clothing and background from image 1. They wear ONLY the costume from image 2, plus any head covering that is actually visible in image 2 — if the head in image 2 is bare, add no hat, cap, headscarf, veil, turban or crown, and leave the hairline and hair fully visible. They take the pose from image 2, and are rendered fully in the artistic style of image 2, with image 2's complete background and lighting. Their face and identity remain exactly as in image 1 — identical facial structure, eyes, nose, mouth, skin tone, and age.";
@@ -158,7 +163,7 @@ export async function swapFaceIntoScene(
     const output = await replicate.run(SWAP_MODEL, {
       input: {
         input_images: [photoFile.urls.get, sceneFile.urls.get],
-        prompt: faceIntoScenePrompt(params.subjectKind, params.subjectAge),
+        prompt: faceIntoScenePrompt(params.subjectKind, params.subjectAge, params.naturalPetComposition),
         // NEVER "match_input_image" — returns the model's internal
         // side-by-side canvas (20/20 reproductions in attempt 1).
         aspect_ratio: "3:4",
