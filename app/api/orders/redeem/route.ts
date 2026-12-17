@@ -17,8 +17,7 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { ensureUser } from "@/lib/ensure-user";
 import { cookies } from "next/headers";
-import { buildDownloadPageUrl } from "@/lib/services/download-token";
-import { sendDigitalPurchaseEmail } from "@/lib/services/email-notification";
+import { deliverDigitalOrder } from "@/lib/services/digital-delivery";
 import {
   redeemCreditForPortrait,
   InsufficientCreditsError,
@@ -144,32 +143,7 @@ export async function POST(request: NextRequest) {
     `[redeem] User ${userId} redeemed 1 credit for portrait ${portraitId} (order ${orderId}, balance now ${balanceAfter})`
   );
 
-  // Fulfillment — same as the cash digital flow. Email failure must not
-  // hollow-succeed: surfaced in the response (the download also works from
-  // the success page, so the redemption itself stands).
-  const downloadUrl = buildDownloadPageUrl(orderId, BASE_URL);
-  let emailSent = true;
-  try {
-    await sendDigitalPurchaseEmail({
-      to: user.email,
-      name: customerName || undefined,
-      orderRef: orderId.slice(0, 8).toUpperCase(),
-      downloadUrl,
-      downloadExpiresHours: EXPIRY_HOURS,
-      maxDownloads: MAX_DOWNLOADS,
-      stylePackName: (portrait.stylePackSlug || "Portrait").replace(/-/g, " "),
-      styleVariantName: (portrait.styleVariantSlug || "").replace(/-/g, " "),
-      previewImageUrl: portrait.previewImageUrl || undefined,
-      amount: 0,
-      currency: "usd",
-    });
-  } catch (err) {
-    emailSent = false;
-    console.error(
-      `[redeem] Redemption succeeded (order ${orderId}) but download email failed:`,
-      err
-    );
-  }
+  const emailSent = await deliverDigitalOrder(orderId).then((status) => status === "sent").catch(() => false);
 
   return NextResponse.json({
     success: true,

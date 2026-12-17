@@ -27,3 +27,17 @@ test("accepts signed links, checks expiry after signature, and fails closed with
     else process.env.STRIPE_WEBHOOK_SECRET = oldStripe;
   }
 });
+
+test("a retried delivery keeps the original order expiry", () => {
+  const original = process.env.DOWNLOAD_TOKEN_SECRET;
+  try {
+    process.env.DOWNLOAD_TOKEN_SECRET = "fixture-secret";
+    const expiry = new Date(Date.now() + 3600_000);
+    const token = generateDownloadToken("order-test", expiry);
+    assert.equal(Buffer.from(token, "base64url").toString().split(".")[1], String(expiry.getTime()));
+    assert.equal(validateDownloadToken(token).valid, true);
+  } finally {
+    if (original === undefined) delete process.env.DOWNLOAD_TOKEN_SECRET;
+    else process.env.DOWNLOAD_TOKEN_SECRET = original;
+  }
+});

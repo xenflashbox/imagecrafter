@@ -250,7 +250,7 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
                     <Download /> Download Your Portrait
                   </a>
                   <p className="mt-4 text-xs text-ink-faint">
-                    A download link was also sent to {order.email}
+                    You can download here without waiting for your order email.
                   </p>
                 </div>
               ) : downloadExpired ? (

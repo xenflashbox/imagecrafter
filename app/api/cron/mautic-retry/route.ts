@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { pushContact } from "@/lib/services/mautic";
 import { deliverMauticCapture } from "@/lib/services/mautic-delivery";
+import { retryDigitalDeliveries } from "@/lib/services/digital-delivery";
 import { reconcileGelatoOrders } from "@/lib/services/reconcile-gelato-orders";
 
 /**
@@ -34,6 +35,11 @@ export async function GET(request: NextRequest) {
   const gelato = reconcileGelatoOrders().catch(() => {
     console.error("[gelato-reconcile] Could not load print orders");
     return { checked: 0, failed: 0, unavailable: true };
+  });
+
+  const digital = retryDigitalDeliveries().catch(() => {
+    console.error("[digital-delivery] Could not process email retries");
+    return { checked: 0, sent: 0, failed: 0, unavailable: true };
   });
 
   const pending = await prisma.mauticCapture.findMany({
@@ -78,5 +84,6 @@ export async function GET(request: NextRequest) {
     skipped,
     exhausted,
     gelato: await gelato,
+    digital: await digital,
   });
 }
