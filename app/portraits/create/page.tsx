@@ -68,6 +68,7 @@ interface PortraitStatus {
 const PORTRAIT_ID_KEY = "ic_portraitId";
 const PREVIEW_URL_KEY = "ic_previewUrl";
 const SOURCE_URL_KEY = "ic_sourceUrl";
+const UNCONFIRMED_START_GRACE_MS = 20000;
 const PROCESSING_STATUSES = new Set(["queued", "analyzing", "generating"]);
 
 type Step = "upload" | "style" | "generate";
@@ -864,8 +865,11 @@ function CreatePortraitContent() {
   });
   const unsubscribeProgress = useRef<(() => void) | null>(null);
   const generationStartedAt = useRef(Date.now());
+  const startUnconfirmedAt = useRef<number | null>(null);
+  const submittingGeneration = useRef(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
+  const [statusRecovery, setStatusRecovery] = useState<"unavailable" | "retry" | null>(null);
   // Preview gate. The first guest preview is free; later previews require a
   // verified Clerk account rather than an arbitrary typed email address.
   const [gateCode, setGateCode] = useState<string | null>(null);
@@ -929,19 +933,14 @@ function CreatePortraitContent() {
     const savedPortraitId =
       searchParams.get("portraitId") ||
       (requestedPack ? null : localStorage.getItem(PORTRAIT_ID_KEY) || legacyId);
-    const savedPreviewUrl =
-      localStorage.getItem(PREVIEW_URL_KEY) ||
-      sessionStorage.getItem(PREVIEW_URL_KEY);
-    const savedSourceUrl =
-      localStorage.getItem(SOURCE_URL_KEY) ||
-      sessionStorage.getItem(SOURCE_URL_KEY);
-
-    if (!savedPortraitId) return;
-    localStorage.setItem(PORTRAIT_ID_KEY, savedPortraitId);
-    setPortraitId(savedPortraitId);
-    if (savedSourceUrl && !savedSourceUrl.startsWith("blob:")) {
-      setPhotoPreview(savedSourceUrl);
+    // Older clients stored unscoped image URLs. A copied return link could
+    // show a different portrait's cached preview when the server denied it.
+    for (const key of [PREVIEW_URL_KEY, SOURCE_URL_KEY]) {
+      localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
     }
+    if (!savedPortraitId) return;
+    setPortraitId(savedPortraitId);
 
     (async () => {
       const packs = await loadStylePacks();
@@ -951,15 +950,22 @@ function CreatePortraitContent() {
         });
         const data: { success?: boolean; error?: string; portrait?: PortraitStatus } =
           await res.json().catch(() => ({}));
+        if ([401, 403, 404, 410].includes(res.status)) {
+          if (localStorage.getItem(PORTRAIT_ID_KEY) === savedPortraitId) localStorage.removeItem(PORTRAIT_ID_KEY);
+          if (legacyId === savedPortraitId) sessionStorage.removeItem(PORTRAIT_ID_KEY);
+          setStatusRecovery("unavailable");
+          setStep("generate");
+          return;
+        }
         if (!res.ok || !data.portrait) {
           throw new Error(data.error || `HTTP ${res.status}`);
         }
 
         const current = data.portrait;
+        localStorage.setItem(PORTRAIT_ID_KEY, savedPortraitId);
         setIsSaved(Boolean(current.isSavedToAccount));
         if (current.sourceImageUrl) {
           setPhotoPreview(current.sourceImageUrl);
-          localStorage.setItem(SOURCE_URL_KEY, current.sourceImageUrl);
         }
         const pack = packs?.find((item) => item.slug === current.stylePackSlug);
         const variant = pack?.variants.find(
@@ -981,7 +987,6 @@ function CreatePortraitContent() {
           (current.status === "preview" || current.status === "purchased")
         ) {
           setPreviewUrl(current.previewImageUrl);
-          localStorage.setItem(PREVIEW_URL_KEY, current.previewImageUrl);
           setGenerationError(null);
           setIsGenerating(false);
           setStep("generate");
@@ -996,30 +1001,12 @@ function CreatePortraitContent() {
           return;
         }
         setStep("style");
-      } catch (error) {
-        console.error("[portrait recovery] status lookup failed:", error);
-        if (savedPreviewUrl) {
-          setPreviewUrl(savedPreviewUrl);
-          setStep("generate");
-        } else {
-          setGenerationError(
-            "We couldn't check your portrait yet. Reopen this page when your connection returns."
-          );
-          setStep("generate");
-        }
+      } catch {
+        setStatusRecovery("retry");
+        setStep("generate");
       }
     })();
   }, [searchParams, requestedPack, loadStylePacks]);
-
-  // Persist only durable URLs. Blob URLs stop working as soon as a mobile tab
-  // is evicted, which was another reason restored uploads appeared missing.
-  useEffect(() => {
-    if (portraitId) localStorage.setItem(PORTRAIT_ID_KEY, portraitId);
-    if (previewUrl) localStorage.setItem(PREVIEW_URL_KEY, previewUrl);
-    if (photoPreview && !photoPreview.startsWith("blob:")) {
-      localStorage.setItem(SOURCE_URL_KEY, photoPreview);
-    }
-  }, [portraitId, sessionId, previewUrl, photoPreview]);
 
   // Handle retry/change style - go back to style selection, keep the uploaded photo
   // Clears preview URL so regeneration creates a fresh version
@@ -1028,8 +1015,6 @@ function CreatePortraitContent() {
     setGateCode(null);
     setPreviewUrl(null);
     setIsSaved(false);
-    localStorage.removeItem(PREVIEW_URL_KEY);
-    sessionStorage.removeItem(PREVIEW_URL_KEY);
     setStep("style");
     if (stylePacks.length === 0) {
       loadStylePacks();
@@ -1144,10 +1129,12 @@ function CreatePortraitContent() {
         return;
       }
       setPortraitId(data.portraitId);
+      localStorage.setItem(PORTRAIT_ID_KEY, data.portraitId);
+      setPreviewUrl(null);
+      setIsSaved(false);
       setSessionId(data.sessionId);
       if (data.sourceImageUrl) {
         setPhotoPreview(data.sourceImageUrl);
-        localStorage.setItem(SOURCE_URL_KEY, data.sourceImageUrl);
       }
       trackEvent("upload_completed", {
         portraitId: data.portraitId,
@@ -1189,6 +1176,7 @@ function CreatePortraitContent() {
   useEffect(() => {
     if (!isGenerating || !portraitId) return;
     let stopped = false;
+    let checking = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
     const finish = () => {
@@ -1198,17 +1186,30 @@ function CreatePortraitContent() {
     };
 
     const check = async () => {
-      if (stopped) return;
+      if (stopped || checking) return;
+      if (submittingGeneration.current) {
+        timer = setTimeout(check, 4000);
+        return;
+      }
+      checking = true;
       try {
         const res = await fetch(`/api/portraits/${portraitId}`, {
           cache: "no-store",
         });
+        if (stopped) return;
+        if ([401, 403, 404, 410].includes(res.status)) {
+          setStatusRecovery("unavailable");
+          finish();
+          return;
+        }
         const data: { portrait?: PortraitStatus } = await res.json();
+        if (stopped) return;
         const current = data.portrait;
         if (!res.ok || !current) throw new Error(`HTTP ${res.status}`);
         setIsSaved(Boolean(current.isSavedToAccount));
 
         if (PROCESSING_STATUSES.has(current.status)) {
+          startUnconfirmedAt.current = null;
           timer = setTimeout(check, 4000);
           return;
         }
@@ -1216,8 +1217,12 @@ function CreatePortraitContent() {
           current.previewImageUrl &&
           (current.status === "preview" || current.status === "purchased")
         ) {
+          if (current.previewImageUrl === previewUrl && startUnconfirmedAt.current !== null &&
+              Date.now() - startUnconfirmedAt.current < UNCONFIRMED_START_GRACE_MS) {
+            timer = setTimeout(check, 4000);
+            return;
+          }
           setPreviewUrl(current.previewImageUrl);
-          localStorage.setItem(PREVIEW_URL_KEY, current.previewImageUrl);
           setGenerationError(null);
           setGateCode(null);
           trackEvent("generation_succeeded", {
@@ -1239,8 +1244,15 @@ function CreatePortraitContent() {
           finish();
           return;
         }
+        if (current.status === "pending" && startUnconfirmedAt.current !== null &&
+            Date.now() - startUnconfirmedAt.current >= UNCONFIRMED_START_GRACE_MS) {
+          setGenerationError("We couldn't start your portrait. You can try again with the same photo.");
+          finish();
+          return;
+        }
         timer = setTimeout(check, 4000);
       } catch {
+        if (stopped) return;
         // A temporary offline period is not a failed generation. Check again
         // when connectivity returns or on the next polling interval.
         setProgress((current) => ({
@@ -1248,6 +1260,8 @@ function CreatePortraitContent() {
           note: "Your portrait is still running safely. Reconnecting…",
         }));
         timer = setTimeout(check, 5000);
+      } finally {
+        checking = false;
       }
     };
 
@@ -1269,7 +1283,7 @@ function CreatePortraitContent() {
       window.removeEventListener("online", checkNow);
       document.removeEventListener("visibilitychange", checkNow);
     };
-  }, [isGenerating, portraitId]);
+  }, [isGenerating, portraitId, previewUrl]);
 
   const handleGenerate = async (gate?: { captchaToken?: string | null }) => {
     if (!portraitId || !selectedPack || !selectedVariant) return;
@@ -1297,6 +1311,8 @@ function CreatePortraitContent() {
 
     const startedAt = Date.now();
     generationStartedAt.current = startedAt;
+    startUnconfirmedAt.current = null;
+    submittingGeneration.current = true;
     setGenerationElapsedMs(0);
     setProgress({ stage: null, note: null, stageAtMs: 0 });
 
@@ -1314,6 +1330,7 @@ function CreatePortraitContent() {
 
     try {
       const res = await fetch("/api/portraits/generate", {
+        signal: AbortSignal.timeout(30000),
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1326,6 +1343,14 @@ function CreatePortraitContent() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
+        if (res.status === 409 && data.code === "already_processing") {
+          setGenerationError(null);
+          setProgress((current) => ({
+            ...current,
+            note: "Your existing generation is still running. Reconnected.",
+          }));
+          return;
+        }
         trackEvent("generation_failed", {
           portraitId,
           metadata: {
@@ -1336,14 +1361,6 @@ function CreatePortraitContent() {
             styleVariantSlug: selectedVariant.slug,
           },
         });
-        if (res.status === 409 && data.code === "already_processing") {
-          setGenerationError(null);
-          setProgress((current) => ({
-            ...current,
-            note: "Your existing generation is still running. Reconnected.",
-          }));
-          return;
-        }
         setGenerationError(
           data.error || "Generation failed. Please try with a different photo or style."
         );
@@ -1362,12 +1379,14 @@ function CreatePortraitContent() {
         note: "You can leave this page. We will keep working and restore the result when you return.",
       }));
     } catch {
-      // The server owns the job once submitted. A browser disconnect is not
-      // evidence that generation failed; the polling effect will reconcile it.
+      // Reconcile an uncertain submission before asking the customer to retry.
+      startUnconfirmedAt.current = Date.now();
       setProgress((current) => ({
         ...current,
         note: "Connection changed, but your portrait keeps running. Reconnecting…",
       }));
+    } finally {
+      submittingGeneration.current = false;
     }
   };
 
@@ -1609,7 +1628,7 @@ function CreatePortraitContent() {
         {/* Step 3: Generate/Preview */}
         {step === "generate" && (
           <div className="flex flex-col gap-6">
-            {!isGenerating && !generationError && previewUrl && (
+            {!isGenerating && !statusRecovery && !generationError && previewUrl && (
               <div>
                 <h1 className="mb-1 font-display text-3xl tracking-tight text-ink">
                   Your portrait is ready
@@ -1619,7 +1638,24 @@ function CreatePortraitContent() {
                 </p>
               </div>
             )}
-            {!isGenerating && gateCode ? (
+            {!isGenerating && statusRecovery ? (
+              <div role="status" className="rounded-lg border border-rim bg-surface p-6">
+                <h1 className="font-display text-2xl text-ink">
+                  {statusRecovery === "unavailable" ? "Portrait unavailable" : "We couldn’t check your portrait"}
+                </h1>
+                <p className="mt-2 text-sm text-ink-muted">
+                  {statusRecovery === "unavailable"
+                    ? "Use the browser or account that created it, or start with a new photo."
+                    : "Check your connection and try loading the portrait again."}
+                </p>
+                <div className="mt-4 flex flex-wrap gap-3">
+                  {statusRecovery === "retry" && (
+                    <PrimaryButton onClick={() => window.location.reload()}>Check portrait again</PrimaryButton>
+                  )}
+                  <QuietButton onClick={handleStartOver}>New Photo</QuietButton>
+                </div>
+              </div>
+            ) : !isGenerating && gateCode ? (
               <PreviewGatePanel
                 code={gateCode}
                 message={generationError}
