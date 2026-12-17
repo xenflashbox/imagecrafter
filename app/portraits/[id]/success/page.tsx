@@ -239,7 +239,7 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
               {downloadUrl && !downloadExpired ? (
                 <div className="rounded-2xl border border-accent-rim bg-surface p-6 text-center">
                   <p className="mb-5 text-sm text-ink-muted">
-                    Full 4K resolution · No watermark · {downloadsRemaining} download
+                    High-resolution digital file · No watermark · {downloadsRemaining} download
                     {downloadsRemaining !== 1 ? "s" : ""} remaining
                     {expiryDate ? ` · Expires ${expiryDate}` : ""}
                   </p>

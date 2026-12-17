@@ -23,7 +23,7 @@ const CDN = "https://images.imagecrafter.app/gallery/v4";
 export const metadata: Metadata = {
   title: "Memorial Portraits — ImageCrafter",
   description:
-    "A hand-finished painted portrait of someone you have lost, made from a single photograph. Pets and people. See it before you decide.",
+    "A memorial portrait painted from a single photograph of a pet or person. Preview it free before you decide.",
   openGraph: {
     title: "Memorial Portraits — ImageCrafter",
     description:
@@ -48,7 +48,7 @@ export const metadata: Metadata = {
 const KEEPSAKES = [
   { subject: "d-dog-terrier-scruffy", label: "A terrier" },
   { subject: "d-cat-orange", label: "An orange tabby" },
-  { subject: "d-woman-60s-silver", label: "A grandmother" },
+  { subject: "d-woman-60s-silver", label: "A portrait of a woman" },
 ];
 
 const REASSURANCES = [
@@ -58,7 +58,7 @@ const REASSURANCES = [
   },
   {
     q: "Will it actually look like them?",
-    a: "You see the finished portrait before you pay anything. If it does not look like them, you owe nothing and nothing is kept.",
+    a: "You see the finished portrait before you pay anything. If you choose to pass, you owe nothing.",
   },
   {
     q: "Can I have it printed?",
@@ -66,7 +66,7 @@ const REASSURANCES = [
   },
   {
     q: "How long does it take?",
-    a: "About a minute to see it. There is no queue and no deadline — come back to it whenever you are ready.",
+    a: "A preview can take a few minutes. Once it appears, take your time deciding.",
   },
 ];
 
@@ -87,7 +87,7 @@ export default async function MemorialPage() {
             </Link>
           ) : (
             <Link
-              href="/portraits/create"
+              href="/portraits/create?pack=fine-art&variant=oil-painting"
               className="whitespace-nowrap rounded-sm bg-ink px-4 py-2 text-sm font-medium text-canvas transition-opacity hover:opacity-85"
             >
               Begin<span className="hidden sm:inline"> a portrait</span>
@@ -144,7 +144,7 @@ export default async function MemorialPage() {
               ],
               [
                 "See the painting",
-                "About a minute later the finished portrait appears. Look at it as long as you want.",
+                "The finished portrait appears when rendering is complete. Take your time looking it over.",
               ],
               [
                 "Keep it, or don't",
@@ -179,7 +179,7 @@ export default async function MemorialPage() {
       <section className="px-6 pb-24">
         <div className="mx-auto max-w-2xl text-center">
           <Link
-            href="/portraits/create"
+            href="/portraits/create?pack=fine-art&variant=oil-painting"
             className="inline-flex items-center gap-3 rounded-sm bg-ink px-8 py-4 text-lg text-canvas transition-opacity hover:opacity-85"
           >
             Begin a portrait
