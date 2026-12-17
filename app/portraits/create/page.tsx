@@ -679,6 +679,11 @@ function PreviewSection({
             width={800}
             height={800}
             className="w-full"
+            onLoad={() => {
+              if (portraitId) {
+                trackEvent("preview_viewed", { portraitId, metadata: { surface: "create" } });
+              }
+            }}
           />
           <div className="absolute inset-x-4 bottom-4 z-10 text-center">
             <div className="inline-flex items-center gap-2 rounded-full bg-black/70 px-4 py-2 text-xs text-white backdrop-blur">
