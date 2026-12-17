@@ -172,7 +172,14 @@ export default async function PetPortraitsPage() {
             {styles.map((style) => (
               <article key={style.variant} className="border border-rim bg-canvas p-4 sm:p-6">
                 <h3 className="font-display text-3xl">
-                  <Link href={petStylePath(style)} className="underline-offset-4 hover:underline">{style.name}</Link>
+                  <CampaignLink
+                    href={petStylePath(style)}
+                    eventName="landing_cta_clicked"
+                    eventMetadata={{ page: "pet-portraits", location: "style_name", pack: style.pack, variant: style.variant }}
+                    className="underline-offset-4 hover:underline"
+                  >
+                    {style.name}
+                  </CampaignLink>
                 </h3>
                 <p className="mt-1 text-sm font-medium">{style.character}</p>
                 <p className="mt-2 max-w-md text-sm leading-6 text-ink-muted">{style.description}</p>
@@ -193,9 +200,14 @@ export default async function PetPortraitsPage() {
                 </div>
                 <div className="mt-5 flex flex-wrap items-center gap-4">
                   <Cta style={style} location="style_card">Preview {style.name}</Cta>
-                  <Link href={petStylePath(style)} className="text-sm font-semibold underline underline-offset-4">
+                  <CampaignLink
+                    href={petStylePath(style)}
+                    eventName="landing_cta_clicked"
+                    eventMetadata={{ page: "pet-portraits", location: "style_details", pack: style.pack, variant: style.variant }}
+                    className="text-sm font-semibold underline underline-offset-4"
+                  >
                     About {style.name}
-                  </Link>
+                  </CampaignLink>
                 </div>
               </article>
             ))}

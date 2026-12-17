@@ -17,6 +17,7 @@ import { Metadata } from "next";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
+import { CampaignLink } from "@/components/campaign-link";
 import { CreditPackCards } from "@/components/credit-pack-cards";
 import { getPackCatalog, getPrice, formatUsd, DIGITAL_SKU } from "@/lib/services/pricing";
 import type { CatalogPrice, PackPrice } from "@/lib/services/pricing";
@@ -111,6 +112,7 @@ const PET_SHOWCASE = petExamples.map((subject) => ({
   before: petSourceUrl(subject),
   afters: petStyles.map((style) => ({
     slug: style.variant,
+    pack: style.pack,
     name: style.name,
     url: petArtworkUrl(subject, style),
     href: petStylePath(style),
@@ -218,21 +220,25 @@ export default async function LandingPage() {
 
               {/* Primary CTA */}
               <div className="flex flex-wrap items-center justify-center gap-3">
-                <Link
+                <CampaignLink
                   href="/portraits/create"
+                  eventName="landing_cta_clicked"
+                  eventMetadata={{ page: "home", location: "hero", destination: "preview" }}
                   className="group flex items-center gap-2 px-5 py-3 rounded-lg bg-accent text-canvas hover:opacity-90 transition-all text-base font-semibold"
                 >
                   <Camera className="w-5 h-5" />
                   Create Free Preview
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-                </Link>
-                <Link
+                </CampaignLink>
+                <CampaignLink
                   href="/pet-portraits#pet-styles"
+                  eventName="landing_cta_clicked"
+                  eventMetadata={{ page: "home", location: "hero", destination: "pet-styles" }}
                   className="flex items-center gap-2 px-4 py-3 text-sm underline underline-offset-4"
                 >
                   <Palette className="w-5 h-5 text-ink-subtle" />
                   Browse pet styles
-                </Link>
+                </CampaignLink>
               </div>
 
               {/* Trust signals */}
@@ -335,7 +341,12 @@ export default async function LandingPage() {
                     {/* Afters */}
                     {row.afters.map((item) => (
                       <figure key={item.slug} className="group">
-                        <Link href={item.href} className="block underline-offset-4 hover:underline">
+                        <CampaignLink
+                          href={item.href}
+                          eventName="landing_cta_clicked"
+                          eventMetadata={{ page: "home", location: "pet-showcase", subject: row.subject, pack: item.pack, variant: item.slug }}
+                          className="block underline-offset-4 hover:underline"
+                        >
                           <div className="artframe relative overflow-hidden">
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
@@ -346,7 +357,7 @@ export default async function LandingPage() {
                             />
                           </div>
                           <span className="mt-2 block text-sm font-medium">{item.name}</span>
-                        </Link>
+                        </CampaignLink>
                       </figure>
                     ))}
                   </div>
@@ -366,18 +377,28 @@ export default async function LandingPage() {
           <div className="mx-auto max-w-6xl">
             <h2 id="portrait-occasion-heading" className="font-display text-3xl font-light sm:text-4xl">A pet portrait for the occasion</h2>
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
-              <Link href="/memorial" className="block border border-rim bg-canvas p-5 hover:border-accent-rim">
+              <CampaignLink
+                href="/memorial"
+                eventName="landing_cta_clicked"
+                eventMetadata={{ page: "home", location: "occasion", destination: "memorial" }}
+                className="block border border-rim bg-canvas p-5 hover:border-accent-rim"
+              >
                 <h3 className="flex items-center justify-between gap-3 font-display text-2xl">
                   Pet memorial portraits <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-ink-muted">Choose a favorite photo and explore quiet oil or light watercolor examples.</p>
-              </Link>
-              <Link href="/portrait-gifts" className="block border border-rim bg-canvas p-5 hover:border-accent-rim">
+              </CampaignLink>
+              <CampaignLink
+                href="/portrait-gifts"
+                eventName="landing_cta_clicked"
+                eventMetadata={{ page: "home", location: "occasion", destination: "portrait-gifts" }}
+                className="block border border-rim bg-canvas p-5 hover:border-accent-rim"
+              >
                 <h3 className="flex items-center justify-between gap-3 font-display text-2xl">
                   Personalized portrait gifts <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
                 </h3>
                 <p className="mt-2 text-sm leading-6 text-ink-muted">Create a gift from one photo of a pet or a person.</p>
-              </Link>
+              </CampaignLink>
             </div>
           </div>
         </section>
