@@ -340,6 +340,14 @@ export default async function BlogPostPage({
           </div>
         </header>
 
+        {post.slug === "two-pets-in-one-portrait-photos-that-actually-work" && (
+          <aside className="mx-auto mt-8 max-w-3xl px-6">
+            <p className="border-l-2 border-accent pl-4 text-sm leading-6 text-ink-muted">
+              ImageCrafter currently paints one pet per portrait. For a pair, use a separate photo for each pet and choose the same style.
+            </p>
+          </aside>
+        )}
+
         {/* Article body */}
         <div className="max-w-3xl mx-auto px-6 py-10">
           {legacyHtml ? (
@@ -404,14 +412,6 @@ export default async function BlogPostPage({
               })}
             </div>
           </div>
-        )}
-
-        {post.slug === "two-pets-in-one-portrait-photos-that-actually-work" && (
-          <aside className="mx-auto mb-8 max-w-3xl px-6">
-            <p className="border-l-2 border-accent pl-4 text-sm leading-6 text-ink-muted">
-              ImageCrafter currently paints one pet per portrait. For a pair, use a separate photo for each pet and choose the same style.
-            </p>
-          </aside>
         )}
 
         {/* Share + CTA */}
