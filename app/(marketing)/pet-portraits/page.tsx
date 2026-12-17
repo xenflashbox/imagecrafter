@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 import NewsletterSignup from "../NewsletterSignup";
 import { CampaignLink } from "@/components/campaign-link";
 import { SiteHeader, Wordmark } from "@/components/site-chrome";
+import { petExamples as examples, petStyles as styles, petArtworkUrl as artworkUrl, petSourceUrl, petStylePath, petStylePreviewPath } from "@/lib/pet-portrait-styles";
 import { LEGAL_LINKS } from "@/lib/legal";
 import { DIGITAL_SKU, formatUsd, getPrice } from "@/lib/services/pricing";
 
@@ -46,30 +47,6 @@ export const metadata: Metadata = {
   },
 };
 
-const GALLERY = "https://images.imagecrafter.app/gallery/v4";
-const examples = [
-  { slug: "d-cat-orange", name: "Orange tabby" },
-  { slug: "d-dog-corgi", name: "Corgi" },
-] as const;
-const styles = [
-  {
-    name: "Oil on Canvas",
-    pack: "fine-art",
-    variant: "oil-painting",
-    description: "Soft light, visible brushwork, and a quiet background. A close-up keeps the expression and coat markings in view.",
-  },
-  {
-    name: "Baroque Royalty",
-    pack: "royal-gallery",
-    variant: "baroque",
-    description: "Dramatic shadows, rich fabric, and a formal pose. Choose a clear photo where you can see both eyes and the shape of the ears.",
-  },
-] as const;
-
-function artworkUrl(subject: (typeof examples)[number], style: (typeof styles)[number]) {
-  return `${GALLERY}/after/${subject.slug}--${style.variant}.jpg`;
-}
-
 function Cta({
   children = "Create a free preview",
   className = "",
@@ -82,7 +59,7 @@ function Cta({
   style?: (typeof styles)[number];
 }) {
   const href = style
-    ? `${CREATE_PATH}?${new URLSearchParams({ pack: style.pack, variant: style.variant })}`
+    ? petStylePreviewPath(style)
     : CREATE_PATH;
 
   return (
@@ -159,7 +136,7 @@ export default async function PetPortraitsPage() {
             />
             <div className="absolute bottom-5 left-4 w-28 border border-rim bg-canvas p-1.5 shadow-lg sm:left-0 sm:w-36">
               <Image
-                src={`${GALLERY}/before/${examples[0].slug}.jpg`}
+                src={petSourceUrl(examples[0])}
                 alt="Original photo of the same orange tabby"
                 width={400}
                 height={400}
@@ -181,7 +158,7 @@ export default async function PetPortraitsPage() {
             {examples.map((subject) => (
               <figure key={subject.slug} className="flex items-center gap-2">
                 <Image
-                  src={`${GALLERY}/before/${subject.slug}.jpg`}
+                  src={petSourceUrl(subject)}
                   alt={`Original photo of the ${subject.name.toLowerCase()}`}
                   width={56}
                   height={56}
@@ -211,7 +188,12 @@ export default async function PetPortraitsPage() {
                     </figure>
                   ))}
                 </div>
-                <Cta style={style} location="style_card" className="mt-5">Preview {style.name}</Cta>
+                <div className="mt-5 flex flex-wrap items-center gap-4">
+                  <Cta style={style} location="style_card">Preview {style.name}</Cta>
+                  <Link href={petStylePath(style)} className="text-sm font-semibold underline underline-offset-4">
+                    About {style.name}
+                  </Link>
+                </div>
               </article>
             ))}
           </div>

@@ -8,6 +8,7 @@ const isPublicRoute = createRouteMatcher([
   "/gallery",
   "/memorial",
   "/pet-portraits",
+  "/pet-portraits/styles/(.*)",
   "/portrait-gifts",
   "/sign-in(.*)",
   "/sign-up(.*)",
