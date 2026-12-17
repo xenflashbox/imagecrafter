@@ -53,3 +53,24 @@ test("separates shipment status from the availability of tracking", () => {
   assert.equal(invalidLink?.trackingNumber, "TRACK");
   assert.equal(invalidLink.trackingUrl, null);
 });
+
+test("reads package tracking from the order lookup shipment and retains delivery status", () => {
+  const received = readGelatoOrderStatus({
+    ...shipped,
+    items: [{ fulfillmentStatus: "shipped" }],
+    fulfillmentStatus: "delivered",
+    shipment: {
+      shipmentMethodName: "USPS Ground Advantage",
+      packages: [{
+        trackingCode: "USPS-123",
+        trackingUrl: "https://example.com/track/USPS-123",
+      }],
+    },
+  }, expected);
+  assert.deepEqual(received, {
+    stage: "delivered",
+    trackingNumber: "USPS-123",
+    trackingUrl: "https://example.com/track/USPS-123",
+    carrier: "USPS Ground Advantage",
+  });
+});

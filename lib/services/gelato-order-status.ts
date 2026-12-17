@@ -23,17 +23,19 @@ export function readGelatoOrderStatus(payload: unknown, expected: {
   }
 
   const items: unknown[] = Array.isArray(order.items) ? order.items : [];
+  const shipment = object(order.shipment);
+  const packages = Array.isArray(shipment?.packages) ? shipment.packages : [];
   const fulfillments = items.flatMap((item) => {
     const value = object(item)?.fulfillments;
     return Array.isArray(value) ? value : [];
   });
-  for (const entry of fulfillments) {
+  for (const entry of [...packages, shipment, ...fulfillments]) {
     const fulfillment = object(entry);
-    const number = fulfillment?.trackingCode;
+    const number = fulfillment?.trackingCode ?? fulfillment?.trackingNumber;
     if (typeof number !== "string" || !number.trim()) continue;
 
     const link = fulfillment?.trackingUrl;
-    const method = fulfillment?.shipmentMethodName;
+    const method = fulfillment?.shipmentMethodName ?? shipment?.shipmentMethodName;
     return {
       stage: order.fulfillmentStatus,
       trackingNumber: number.trim().slice(0, 150),
