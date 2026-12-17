@@ -10,6 +10,23 @@
 const PREVIEW_MAX_PX = parseInt(process.env.PORTRAIT_PREVIEW_MAX_RESOLUTION || "1024");
 const WATERMARK_OPACITY = parseFloat(process.env.PORTRAIT_WATERMARK_OPACITY || "0.15");
 
+// Fixed letter outlines keep the brand legible in runtimes with no system fonts.
+const WATERMARK_LABEL = "IMAGECRAFTER";
+const WATERMARK_GLYPHS: Record<string, string> = {
+  A: "M0 8 L2.5 0 L5 8 M1 5 H4",
+  C: "M5 1 L4 0 H1 L0 1 V7 L1 8 H4 L5 7",
+  E: "M5 0 H0 V8 H5 M0 4 H4",
+  F: "M5 0 H0 V8 M0 4 H4",
+  G: "M5 1 L4 0 H1 L0 1 V7 L1 8 H5 V4 H3",
+  I: "M0 0 H5 M2.5 0 V8 M0 8 H5",
+  M: "M0 8 V0 L2.5 4 L5 0 V8",
+  R: "M0 8 V0 H4 L5 1 V3 L4 4 H0 M2.5 4 L5 8",
+  T: "M0 0 H5 M2.5 0 V8",
+};
+const WATERMARK_OUTLINE = Array.from(WATERMARK_LABEL, (letter, index) =>
+  `<path d="${WATERMARK_GLYPHS[letter]}" transform="translate(${index * 7} 0)"/>`
+).join("");
+
 export interface WatermarkResult {
   success: boolean;
   buffer?: Buffer;
@@ -30,11 +47,6 @@ export async function applyWatermark(
   try {
     const sharp = (await import("sharp")).default;
 
-    // Get image metadata
-    const metadata = await sharp(imageBuffer).metadata();
-    const width = metadata.width || PREVIEW_MAX_PX;
-    const height = metadata.height || PREVIEW_MAX_PX;
-
     // Resize to preview resolution (downscale only)
     const resized = await sharp(imageBuffer)
       .resize(PREVIEW_MAX_PX, PREVIEW_MAX_PX, {
@@ -48,38 +60,24 @@ export async function applyWatermark(
     const rw = resizedMeta.width || PREVIEW_MAX_PX;
     const rh = resizedMeta.height || PREVIEW_MAX_PX;
 
-    // Build SVG watermark — diagonal repeating text
-    const opacity = Math.round(WATERMARK_OPACITY * 255);
-    const opacityHex = opacity.toString(16).padStart(2, "0");
-    const fontSize = Math.round(rw / 12);
-    const step = Math.round(rw / 3);
-
-    // Create a grid of watermark text instances across the image
-    const textInstances: string[] = [];
-    for (let x = -step; x < rw + step; x += step) {
-      for (let y = -step; y < rh + step; y += step) {
-        textInstances.push(
-          `<text x="${x}" y="${y}" transform="rotate(-35, ${x}, ${y})"
-            font-family="Arial, Helvetica, sans-serif"
-            font-size="${fontSize}"
-            font-weight="bold"
-            fill="white"
-            fill-opacity="${WATERMARK_OPACITY}"
-            letter-spacing="2"
-          >ImageCrafter</text>`
+    const scale = Math.max(0.5, rw / 430);
+    const column = Math.max(1, Math.round(rw / 3));
+    const row = Math.max(1, Math.round(rh / 4));
+    const tiles: string[] = [];
+    for (let y = -row; y < rh + row; y += row) {
+      const offset = y % (row * 2) === 0 ? 0 : column / 2;
+      for (let x = -column; x < rw + column; x += column) {
+        tiles.push(
+          `<g transform="translate(${x + offset} ${y}) rotate(-35) scale(${scale})">${WATERMARK_OUTLINE}</g>`
         );
       }
     }
 
     const watermarkSvg = Buffer.from(`
       <svg xmlns="http://www.w3.org/2000/svg" width="${rw}" height="${rh}">
-        <defs>
-          <filter id="shadow">
-            <feDropShadow dx="1" dy="1" stdDeviation="1" flood-opacity="0.3"/>
-          </filter>
-        </defs>
-        <g filter="url(#shadow)">
-          ${textInstances.join("\n")}
+        <g fill="none" stroke="white" stroke-width="1.15" stroke-linecap="round"
+          stroke-linejoin="round" opacity="${WATERMARK_OPACITY}">
+          ${tiles.join("")}
         </g>
       </svg>
     `);
