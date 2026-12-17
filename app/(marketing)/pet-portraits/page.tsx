@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import NewsletterSignup from "../NewsletterSignup";
 import { CampaignLink } from "@/components/campaign-link";
 import { SiteHeader, Wordmark } from "@/components/site-chrome";
 import { LEGAL_LINKS } from "@/lib/legal";
@@ -236,6 +237,18 @@ export default async function PetPortraitsPage() {
             <p className="py-4 text-sm text-ink-muted">
               Making a remembrance portrait? <Link href="/memorial" className="font-semibold underline underline-offset-4">Visit memorial portraits</Link>.
             </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="border-t border-rim bg-surface px-5 py-10 sm:px-8">
+        <div className="mx-auto grid max-w-6xl items-center gap-5 sm:grid-cols-2">
+          <div>
+            <h2 className="font-display text-3xl">Pet portrait tips by email</h2>
+            <p className="mt-2 text-sm text-ink-muted">Get photo tips and new styles from ImageCrafter. Unsubscribe at any time.</p>
+          </div>
+          <div className="w-full max-w-md sm:justify-self-end">
+            <NewsletterSignup placement="pet-portraits" />
           </div>
         </div>
       </section>
