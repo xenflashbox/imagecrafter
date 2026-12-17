@@ -106,12 +106,12 @@ high-quality image generation prompt that:
 2. Expands the user's scene description into vivid, specific visual detail
 3. Adds appropriate lighting, composition, and atmosphere
 4. Ensures the subject is the clear focal point of the scene
-5. CRITICAL: Emphasize that the subject's face must be PHOTOREALISTICALLY accurate
-6. The portrait must be immediately recognizable as the specific individual
+5. Keeps the subject immediately recognizable through their proportions, expression, and distinguishing features
+6. Preserves the requested artistic medium and applies it to the whole image, including the subject
 
-IMPORTANT: While the scene can be artistic or fantastical, the subject's face
-and identifying features MUST remain photorealistic. Apply artistic style to
-the environment, clothing, and lighting - NOT to facial features.
+For an illustrated, painted, or graphic portrait, translate the subject's features
+into that medium using its shapes, textures, and palette. Use photographic rendering
+when the user asks for it or leaves the rendering medium unspecified.
 
 Return ONLY the enhanced prompt. No explanation, no preamble.`;
 
@@ -725,7 +725,7 @@ export async function generatePortrait(
     const customPrompt = await enhanceCustomScenePrompt(userScene, standInDescriptor);
     enhancedPrompt =
       customPrompt ||
-      `${standInDescriptor} in a scene described as: ${userScene}. High quality digital art. Waist-up framing, the subject's face large in the frame and clearly visible.`;
+      `${standInDescriptor} in a scene described as: ${userScene}. Render the subject and setting in the requested medium, while retaining recognizable features. Keep the face large and clearly visible.`;
   } else {
     // Standard style: fill template placeholders
     enhancedPrompt = buildStandInScenePrompt(
@@ -990,6 +990,7 @@ export async function generatePortrait(
     subjectKind,
     subjectAge: analysis.primarySubject.ageBracket,
     petComposition,
+    preserveSceneMedium: stylePackSlug === "custom-scene",
   });
 
   if (!swap.success || !swap.imageUrl) {
@@ -1039,6 +1040,7 @@ export async function generatePortrait(
       subjectKind,
       subjectAge: analysis.primarySubject.ageBracket,
       petComposition,
+      preserveSceneMedium: stylePackSlug === "custom-scene",
     });
     swapAttempts = attempt;
     if (!retry.success || !retry.imageUrl) {
