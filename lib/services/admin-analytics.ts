@@ -198,6 +198,7 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
           "print_fulfillment_failed",
           "shipping_notification_failed",
           "digital_delivery_email_failed",
+          "pack_receipt_failed",
           "meta_capi_rejected",
           "meta_capi_failed",
         ].includes(event.eventName),

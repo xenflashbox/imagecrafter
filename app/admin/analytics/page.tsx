@@ -36,6 +36,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   print_fulfillment_failed: "Print fulfillment failed",
   shipping_notification_failed: "Shipping email failed",
   digital_delivery_email_failed: "Digital delivery email failed",
+  pack_receipt_failed: "Credit pack receipt failed",
   meta_capi_rejected: "Meta event rejected",
   meta_capi_failed: "Meta event failed",
 };
