@@ -3,7 +3,9 @@
 import { useState, FormEvent } from "react";
 import { Check, Loader2 } from "lucide-react";
 
-export default function NewsletterSignup() {
+export default function NewsletterSignup({
+  placement = "homepage",
+}: { placement?: "homepage" | "pet-portraits" }) {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
@@ -19,7 +21,7 @@ export default function NewsletterSignup() {
       const res = await fetch("/api/newsletter", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, placement }),
       });
 
       if (res.ok) {
@@ -38,18 +40,20 @@ export default function NewsletterSignup() {
 
   if (status === "success") {
     return (
-      <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-surface border border-rim text-positive text-sm">
+      <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-surface border border-rim text-positive text-sm" role="status">
         <Check className="w-4 h-4 shrink-0" />
-        You&apos;re subscribed! Check your inbox.
+        You&apos;re on the ImageCrafter email list.
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-2" noValidate>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       <div className="flex gap-2">
         <input
           type="email"
+          autoComplete="email"
+          maxLength={254}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
@@ -68,7 +72,7 @@ export default function NewsletterSignup() {
         </button>
       </div>
       {status === "error" && (
-        <p className="text-xs text-danger">{errorMsg}</p>
+        <p className="text-xs text-danger" role="alert">{errorMsg}</p>
       )}
     </form>
   );

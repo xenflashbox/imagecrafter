@@ -604,7 +604,7 @@ export default async function LandingPage() {
 
                 {/* Newsletter signup */}
                 <div className="mt-6">
-                  <p className="text-sm text-ink-muted mb-3">Get AI art tips &amp; tutorials:</p>
+                  <p className="text-sm text-ink-muted mb-3">Get portrait tips and style updates by email.</p>
                   <NewsletterSignup />
                 </div>
               </div>
