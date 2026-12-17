@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { logAnalyticsEvent } from "./analytics";
 import { createPrintFulfillmentOrder } from "./print-fulfillment";
 
 const retryableStatus = [
@@ -44,7 +45,7 @@ export async function submitPaidPrint(params: Parameters<typeof createPrintFulfi
   } catch (error) {
     // A provider may have accepted the order before we lost the response or
     // failed to save it. Reconcile by order reference before another submission.
-    await prisma.order.updateMany({
+    const blocked = await prisma.order.updateMany({
       where: {
         id: params.orderId,
         fulfillmentOrderId: null,
@@ -52,6 +53,14 @@ export async function submitPaidPrint(params: Parameters<typeof createPrintFulfi
       },
       data: { fulfillmentStatus: "submission_needs_reconciliation" },
     });
+    if (blocked.count) {
+      await logAnalyticsEvent({
+        eventName: "print_fulfillment_failed",
+        orderId: params.orderId,
+        portraitId: params.portraitId,
+        metadata: { reason: "submission_needs_reconciliation" },
+      });
+    }
     throw error;
   }
 }
