@@ -375,10 +375,18 @@ async function enhanceCustomScenePrompt(
 // Pinning requires the ASYNC endpoint: the sync /api/v1/generate request
 // enum is frozen by service design — new providers are reached by routing,
 // never by widening request enums. Unmapped styles auto-route as before.
+// Kling DROPPED from the critical path (2026-12-16). It was pinned to
+// model "kling-v3", which Kling has since retired — the valid names are now
+// kling-image-v3_0 etc. — so renaissance/egyptian/elven hard-failed every
+// render with "model 'kling-v3' is not a Kling text_to_image model". Rather
+// than chase Kling's moving model names (and keep a trial-expiring provider on
+// the critical path), these three styles now use the same proven, funded
+// provider the other pinned styles use: Higgsfield nano_banana_pro. If a style
+// needs a different look, re-bake and repin — do not reintroduce Kling.
 export const STYLE_ENGINE: Record<string, { provider: string; model?: string }> = {
-  renaissance: { provider: "kling", model: "kling-v3" },
-  egyptian: { provider: "kling", model: "kling-v3" },
-  elven: { provider: "kling", model: "kling-v3" },
+  renaissance: { provider: "higgsfield", model: "nano_banana_pro" },
+  egyptian: { provider: "higgsfield", model: "nano_banana_pro" },
+  elven: { provider: "higgsfield", model: "nano_banana_pro" },
   "starry-night": { provider: "higgsfield", model: "nano_banana_pro" },
   "comic-hero": { provider: "higgsfield", model: "nano_banana_pro" },
 };

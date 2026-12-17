@@ -1,18 +1,17 @@
 /**
- * POST /api/newsletter — Newsletter Subscription
+ * POST /api/newsletter — Newsletter Subscription (Mautic-only)
  *
- * Subscribes the address to the listmonk newsletter list (the list that will
- * actually broadcast to it) and creates a matching Mautic contact tagged as a
- * newsletter subscriber (the behavioural funnel).
+ * Creates/updates a Mautic contact tagged as a newsletter subscriber. Mautic is
+ * the sole source of truth and the sender (via its Brevo transport). Listmonk
+ * was removed 2026-12-16 per the standing founder ruling that Mautic is primary
+ * for every newsletter, drip and popup across all Xenco properties ("Listmonk is
+ * no longer"), matching the Home Beauty Spa + EWP migrations.
  *
  * Public endpoint — no authentication required.
- *
- * Mautic docs: MAUTIC_BLOGCRAFT_INTEGRATION_API.md
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { getMauticApiUrl, requireEnv } from "@/lib/env";
-import { subscribeToNewsletter } from "@/lib/services/listmonk";
 
 const MAUTIC_USER = process.env.MAUTIC_USER || "admin";
 
@@ -90,10 +89,8 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    // Listmonk first: it owns the send. A signup that only reached Mautic
-    // would never receive the newsletter it just asked for.
-    await subscribeToNewsletter({ email, name: firstname });
-
+    // Mautic is the sole destination and sender. It decides the response: a
+    // Mautic outage must fail loudly, not be masked by a secondary write.
     const result = await createMauticContact({ email, firstname, source });
 
     if (!result.success) {
