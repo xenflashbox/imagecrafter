@@ -33,6 +33,8 @@ const ACTIVITY_LABELS: Record<string, string> = {
   checkout_expired: "Checkout expired",
   payment_failed: "Payment failed",
   payment_completed: "Payment completed",
+  print_fulfillment_failed: "Print fulfillment failed",
+  digital_delivery_email_failed: "Digital delivery email failed",
   meta_capi_rejected: "Meta event rejected",
   meta_capi_failed: "Meta event failed",
 };
@@ -156,11 +158,34 @@ export default async function AdminAnalyticsPage({
           tone={data.overview.payments ? "positive" : "neutral"}
         />
         <Metric
-          label="Revenue"
+          label="Gross receipts (USD)"
           value={formatMoney(data.overview.revenueCents)}
           icon={BadgeDollarSign}
           tone={data.overview.revenueCents ? "positive" : "neutral"}
         />
+      </section>
+
+      <section className="border-b border-white/10 py-8">
+        <SectionTitle title="Portrait style activity" detail="Distinct portraits or orders with style recorded in this date range" />
+        {data.styleActivity.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm text-white/70">
+              <thead className="text-xs text-white/45">
+                <tr><th scope="col" className="py-2">Style</th><th scope="col">Previews</th><th scope="col">Checkouts</th><th scope="col">Card purchases</th></tr>
+              </thead>
+              <tbody>
+                {data.styleActivity.map((row) => (
+                  <tr key={row.style} className="border-t border-white/10">
+                    <th scope="row" className="py-2 pr-4 font-normal capitalize">{row.style}</th>
+                    <td>{row.previews}</td>
+                    <td>{row.checkouts}</td>
+                    <td>{row.payments}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="text-sm text-white/45">No style activity recorded in this date range.</p>}
       </section>
 
       <div className="grid gap-10 py-8 lg:grid-cols-[1.4fr_1fr]">

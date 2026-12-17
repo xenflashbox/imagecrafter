@@ -584,7 +584,13 @@ async function handlePortraitCheckoutCompleted(
     orderId,
     portraitId: order.portraitId,
     stripeSessionId: session.id,
-    metadata: { type: order.type, amount: order.amount, currency: order.currency },
+    metadata: {
+      type: order.type,
+      amount: order.amount,
+      currency: order.currency,
+      stylePackSlug: order.portrait?.stylePackSlug,
+      styleVariantSlug: order.portrait?.styleVariantSlug,
+    },
   });
 
   const stylePackLabel = (order.portrait?.stylePackSlug || "Portrait").replace(/-/g, " ");
