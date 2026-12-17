@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { paidCheckoutReceipts, portraitStyleActivity } from "./portrait-funnel-metrics";
 import { galleryEligibility } from "@/lib/services/public-gallery";
 
 export type AnalyticsRange = "24h" | "7d" | "30d";
@@ -10,10 +11,6 @@ const RANGE_HOURS: Record<AnalyticsRange, number> = {
 };
 
 const PAID_ORDER_STATUSES = new Set(["paid", "fulfilled", "shipped", "delivered"]);
-const PAID_STRIPE_EVENTS = new Set([
-  "checkout.session.completed",
-  "checkout.session.async_payment_succeeded",
-]);
 const FAILED_STRIPE_EVENTS = new Set([
   "checkout.session.async_payment_failed",
   "payment_intent.payment_failed",
@@ -113,6 +110,8 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
           stripeEventId: true,
           stripeSessionId: true,
           eventType: true,
+          summary: true,
+          paymentIntentId: true,
           amount: true,
           currency: true,
           createdAt: true,
@@ -159,7 +158,7 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
       .filter((event) => event.eventName === "stripe_checkout_session_created")
       .map((event) => event.stripeSessionId),
   );
-  const paidEvents = stripeEvents.filter((event) => PAID_STRIPE_EVENTS.has(event.eventType));
+  const paidEvents = paidCheckoutReceipts(stripeEvents);
   const expiredEvents = stripeEvents.filter((event) => event.eventType === "checkout.session.expired");
   const failedPaymentEvents = stripeEvents.filter((event) => FAILED_STRIPE_EVENTS.has(event.eventType));
   const likelyAbandoned = orders.filter(
@@ -167,8 +166,8 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
       order.status === "pending" &&
       generatedAt.getTime() - order.createdAt.getTime() > 30 * 60 * 1000,
   );
-  const payments = distinct(paidEvents.map((event) => event.stripeSessionId || event.stripeEventId));
-  const revenueCents = paidEvents.reduce((sum, event) => sum + (event.amount || 0), 0);
+  const payments = paidEvents.length;
+  const revenueCents = paidEvents.reduce((sum, event) => sum + (event.currency?.toLowerCase() === "usd" ? event.amount || 0 : 0), 0);
 
   const funnel = [
     { label: "Visitors", value: visitors.length },
@@ -194,6 +193,8 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
           "stripe_checkout_session_created",
           "checkout_expired",
           "payment_failed",
+          "print_fulfillment_failed",
+          "digital_delivery_email_failed",
           "meta_capi_rejected",
           "meta_capi_failed",
         ].includes(event.eventName),
@@ -235,6 +236,7 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
     sources: sourceRows,
     devices: deviceRows,
     funnel,
+    styleActivity: portraitStyleActivity(events),
     generations: {
       uploaded: portraits.length,
       pending: pendingPortraits.length,
