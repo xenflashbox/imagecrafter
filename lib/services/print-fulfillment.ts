@@ -291,14 +291,18 @@ export async function getGelatoOrder(providerOrderId: string): Promise<unknown> 
   return gelatoRequest<unknown>("GET", `/orders/${encodeURIComponent(providerOrderId)}`, undefined, AbortSignal.timeout(6000));
 }
 
+export async function searchGelatoOrders(orderIds: string[], limit = 100): Promise<unknown> {
+  return gelatoRequest<unknown>(
+    "POST",
+    "/orders:search",
+    { orderReferenceIds: orderIds, orderTypes: ["order"], limit },
+    AbortSignal.timeout(6000),
+  );
+}
+
 export async function probeGelatoOrderAccess() {
   try {
-    const result = await gelatoRequest<{ orders?: unknown }>(
-      "POST",
-      "/orders:search",
-      { orderReferenceIds: ["imagecrafter-provider-health-check"], limit: 1 },
-      AbortSignal.timeout(6000),
-    );
+    const result = await searchGelatoOrders(["imagecrafter-provider-health-check"], 1) as { orders?: unknown };
     return { connected: Array.isArray(result.orders), providerHttpStatus: 200 };
   } catch (error) {
     return { connected: false, providerHttpStatus: error instanceof GelatoApiError ? error.status : null };
