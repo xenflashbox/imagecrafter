@@ -592,7 +592,11 @@ model Portrait {
   sourceImageUrl   String // original uploaded photo (S3/R2)
   sourceImageKey   String // storage key for cleanup
   previewImageUrl  String? // watermarked preview (generated)
-  hiResImageUrl    String? // full-res, unwatermarked (generated)
+  hiResImageUrl    String? // full-res, unwatermarked native model output (~1MP).
+  // This IS the digital deliverable as-is. For a PRINT purchase it is replaced in
+  // place by the ×4 upscaled, print-grade image. hiResUpscaledAt distinguishes them.
+  hiResUpscaledAt  DateTime? // set when a PRINT order's ×4 upscale has replaced
+  // hiResImageUrl with the print-grade image. Null = native ~1MP (digital-grade).
   stylePackSlug    String // FK to StylePack.slug
   styleVariantSlug String // specific variant within the pack
   subjectType      String // "pet" | "person" | "couple" | "family" | "group"
