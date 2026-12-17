@@ -20,6 +20,7 @@
 
 import { prisma } from "../../lib/prisma";
 import { loadEnv } from "./_shared";
+import { PortraitCheckoutActiveError } from "../../lib/services/portrait-checkout-close";
 import {
   grantPackCredits,
   getCreditBalance,
@@ -70,7 +71,14 @@ const paidOrderData = {
 };
 
 async function main() {
-  loadEnv();
+  if (process.argv.includes("--local")) {
+    const database = new URL(process.env.DATABASE_URL || "about:blank");
+    if (database.hostname !== "127.0.0.1" || database.pathname !== "/imagecrafter_credit_smoke") {
+      throw new Error("--local requires a disposable imagecrafter_credit_smoke database on 127.0.0.1");
+    }
+  } else {
+    loadEnv();
+  }
 
   await prisma.user.create({
     data: { id: USER_ID, email: paidOrderData.email, updatedAt: new Date() },
@@ -97,12 +105,32 @@ async function main() {
     check("replay rejected (idempotent)", !g2.granted && g2.alreadyGranted);
     check("balance still 3 after replay", (await getCreditBalance(USER_ID)) === 3);
 
+    const pendingPortrait = await makePortrait("card-in-progress");
+    const pendingOrder = await prisma.order.create({ data: {
+      portraitId: pendingPortrait.id,
+      userId: USER_ID,
+      email: paidOrderData.email,
+      type: "digital",
+      amount: 1999,
+      currency: "usd",
+      stripePaymentIntentId: `pi_fixture_${ts}`,
+      status: "pending",
+    } });
+    let pendingBlocked = false;
+    try {
+      await redeemCreditForPortrait({ userId: USER_ID, portraitId: pendingPortrait.id, paidOrderData });
+    } catch (error) {
+      pendingBlocked = error instanceof PortraitCheckoutActiveError;
+    }
+    const afterPending = await prisma.order.findUnique({ where: { id: pendingOrder.id } });
+    check("pending card payment blocks redemption", pendingBlocked && afterPending?.status === "pending");
+    check("blocked redemption leaves balance unchanged", (await getCreditBalance(USER_ID)) === 3);
+
     // 3. Redeem portrait A
     const pA = await makePortrait("a");
     const r1 = await redeemCreditForPortrait({
       userId: USER_ID,
       portraitId: pA.id,
-      existingOrderId: null,
       paidOrderData,
     });
     const orderA = await prisma.order.findUnique({ where: { id: r1.orderId } });
@@ -120,7 +148,6 @@ async function main() {
       await redeemCreditForPortrait({
         userId: USER_ID,
         portraitId: pA.id,
-        existingOrderId: r1.orderId,
         paidOrderData,
       });
     } catch (err) {
@@ -132,8 +159,8 @@ async function main() {
     // 5. Concurrent double-redeem of portrait B — exactly one may win
     const pB = await makePortrait("b");
     const results = await Promise.allSettled([
-      redeemCreditForPortrait({ userId: USER_ID, portraitId: pB.id, existingOrderId: null, paidOrderData }),
-      redeemCreditForPortrait({ userId: USER_ID, portraitId: pB.id, existingOrderId: null, paidOrderData }),
+      redeemCreditForPortrait({ userId: USER_ID, portraitId: pB.id, paidOrderData }),
+      redeemCreditForPortrait({ userId: USER_ID, portraitId: pB.id, paidOrderData }),
     ]);
     const wins = results.filter((r) => r.status === "fulfilled").length;
     check("concurrent redeem B: exactly 1 winner", wins === 1, `wins=${wins}`);
@@ -141,13 +168,13 @@ async function main() {
 
     // 6. Drain to 0, then insufficient
     const pC = await makePortrait("c");
-    await redeemCreditForPortrait({ userId: USER_ID, portraitId: pC.id, existingOrderId: null, paidOrderData });
+    await redeemCreditForPortrait({ userId: USER_ID, portraitId: pC.id, paidOrderData });
     check("balance 0 after drain", (await getCreditBalance(USER_ID)) === 0);
 
     const pD = await makePortrait("d");
     let insufficientBlocked = false;
     try {
-      await redeemCreditForPortrait({ userId: USER_ID, portraitId: pD.id, existingOrderId: null, paidOrderData });
+      await redeemCreditForPortrait({ userId: USER_ID, portraitId: pD.id, paidOrderData });
     } catch (err) {
       insufficientBlocked = err instanceof InsufficientCreditsError;
     }

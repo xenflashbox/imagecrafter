@@ -188,7 +188,15 @@ export async function POST(request: NextRequest) {
 
       case "checkout.session.expired": {
         const expiredSession = event.data.object as Stripe.Checkout.Session;
-        await expirePortraitOrder(prisma.order, expiredSession);
+        const portraitId = expiredSession.metadata?.portraitId;
+        if (portraitId) {
+          await prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${portraitId}))`;
+            await expirePortraitOrder(tx.order, expiredSession);
+          }, { timeout: 20000 });
+        } else {
+          await expirePortraitOrder(prisma.order, expiredSession);
+        }
         await logAnalyticsEvent({
           eventName: "checkout_expired",
           orderId: expiredSession.metadata?.orderId || null,

@@ -1,3 +1,4 @@
+import { closePortraitCheckout, PortraitCheckoutActiveError } from "./portrait-checkout-close";
 import { queueDigitalDelivery } from "./digital-delivery";
 /**
  * Portrait credit packs — append-only ledger over ic_CreditLedger.
@@ -91,7 +92,6 @@ export class AlreadyPurchasedError extends Error {
 export async function redeemCreditForPortrait(params: {
   userId: string;
   portraitId: string;
-  existingOrderId: string | null;
   paidOrderData: {
     email: string;
     name: string | null;
@@ -99,19 +99,25 @@ export async function redeemCreditForPortrait(params: {
     downloadExpiresAt: Date;
   };
 }): Promise<{ orderId: string; balanceAfter: number }> {
-  const { userId, portraitId, existingOrderId, paidOrderData } = params;
+  const { userId, portraitId, paidOrderData } = params;
 
   return prisma.$transaction(
     async (tx) => {
-      // Re-check portrait status inside the transaction — a concurrent
-      // redeem or cash checkout may have completed since the caller's read.
+      // Use the same portrait lock as checkout creation.
+      await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${portraitId}))`;
       const current = await tx.portrait.findUnique({
         where: { id: portraitId },
-        select: { status: true, order: { select: { id: true } } },
+        select: {
+          status: true,
+          order: { select: { id: true, status: true, stripeSessionId: true, stripePaymentIntentId: true } },
+        },
       });
-      if (current?.status === "purchased") {
-        throw new AlreadyPurchasedError(current.order?.id || null);
+      const existingOrder = current?.order;
+      if (current?.status === "purchased" ||
+          (existingOrder && !["pending", "failed"].includes(existingOrder.status))) {
+        throw new AlreadyPurchasedError(existingOrder?.id || null);
       }
+      if (existingOrder?.stripePaymentIntentId) throw new PortraitCheckoutActiveError();
 
       const sum = await tx.creditLedger.aggregate({
         where: { userId },
@@ -120,6 +126,14 @@ export async function redeemCreditForPortrait(params: {
       const balance = sum._sum.delta ?? 0;
       if (balance < 1) {
         throw new InsufficientCreditsError(balance);
+      }
+
+      if (existingOrder?.stripeSessionId) {
+        await closePortraitCheckout({
+          orderId: existingOrder.id,
+          portraitId,
+          sessionId: existingOrder.stripeSessionId,
+        });
       }
 
       const paidData = {
@@ -134,6 +148,8 @@ export async function redeemCreditForPortrait(params: {
         amount: 0, // credit redemption — no cash charged
         currency: "usd",
         status: "paid",
+        stripeSessionId: null,
+        stripePaymentIntentId: null,
         maxDownloads: paidOrderData.maxDownloads,
         downloadExpiresAt: paidOrderData.downloadExpiresAt,
         updatedAt: new Date(),
@@ -141,8 +157,8 @@ export async function redeemCreditForPortrait(params: {
 
       // Order.portraitId is @unique — reuse an existing pending order
       // (e.g. an abandoned cash checkout) rather than violate it.
-      const order = existingOrderId
-        ? await tx.order.update({ where: { id: existingOrderId }, data: paidData })
+      const order = existingOrder
+        ? await tx.order.update({ where: { id: existingOrder.id }, data: paidData })
         : await tx.order.create({ data: { portraitId, ...paidData } });
 
       await tx.creditLedger.create({
@@ -163,6 +179,6 @@ export async function redeemCreditForPortrait(params: {
       await queueDigitalDelivery(tx, order.id, portraitId);
       return { orderId: order.id, balanceAfter: balance - 1 };
     },
-    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }
+    { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20000 }
   );
 }

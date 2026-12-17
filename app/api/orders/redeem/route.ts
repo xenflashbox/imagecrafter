@@ -17,6 +17,8 @@ import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { ensureUser } from "@/lib/ensure-user";
 import { cookies } from "next/headers";
+import { Prisma } from "@prisma/client";
+import { PortraitCheckoutActiveError } from "@/lib/services/portrait-checkout-close";
 import { deliverDigitalOrder } from "@/lib/services/digital-delivery";
 import {
   redeemCreditForPortrait,
@@ -115,7 +117,6 @@ export async function POST(request: NextRequest) {
     ({ orderId, balanceAfter } = await redeemCreditForPortrait({
       userId,
       portraitId,
-      existingOrderId: portrait.order?.id || null,
       paidOrderData: {
         email: user.email,
         name: customerName,
@@ -136,7 +137,22 @@ export async function POST(request: NextRequest) {
         { status: 409 }
       );
     }
-    throw err;
+    if (err instanceof PortraitCheckoutActiveError) {
+      return NextResponse.json({ success: false, error: err.message }, { status: 409 });
+    }
+    if (err instanceof Prisma.PrismaClientKnownRequestError && ["P2002", "P2034"].includes(err.code)) {
+      return NextResponse.json(
+        { success: false, error: "The purchase changed. Check its status and try again." },
+        { status: 409 }
+      );
+    }
+    console.error("[redeem] Could not verify or complete the redemption", {
+      error: err instanceof Error ? err.name : "UnknownError",
+    });
+    return NextResponse.json(
+      { success: false, error: "We couldn't verify the purchase yet. Please try again shortly." },
+      { status: 503 }
+    );
   }
 
   console.log(
