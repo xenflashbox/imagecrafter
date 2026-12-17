@@ -3,6 +3,8 @@ import { logAnalyticsEvent } from "./analytics";
 import { signPrintAsset } from "./file-storage";
 import { createPrintFulfillmentOrder } from "./print-fulfillment";
 
+export const SANDBOX_PRINT_HOLD = "submission_blocked_test_payment";
+
 const retryableStatus = [
   { fulfillmentStatus: null },
   { fulfillmentStatus: { in: ["submission_blocked_missing_data", "submission_blocked_pending_upscale"] } },
@@ -26,7 +28,14 @@ export async function submitPaidPrint(params: Parameters<typeof createPrintFulfi
   }
 
   const claim = await prisma.order.updateMany({
-    where: { id: params.orderId, type: "print", status: "paid", fulfillmentOrderId: null, OR: retryableStatus },
+    where: {
+      id: params.orderId,
+      type: "print",
+      status: "paid",
+      fulfillmentOrderId: null,
+      OR: retryableStatus,
+      AND: [{ OR: [{ stripeSessionId: null }, { stripeSessionId: { not: { startsWith: "cs_test_" } } }] }],
+    },
     data: { fulfillmentStatus: "submission_in_progress" },
   });
 

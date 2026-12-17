@@ -22,6 +22,9 @@ export function customerOrderStatus(order: { type: string; status: string; fulfi
   }
 
   const stage = order.fulfillmentStatus?.replace(/^gelato:/, "").toLowerCase();
+  if (stage === "submission_blocked_test_payment") {
+    return { paid, title: "Test payment confirmed", detail: "This test print will not be produced or shipped.", needsHelp: false };
+  }
   if (stage && ["canceled", "cancelled", "failed", "error"].includes(stage)) {
     return { paid, title: "Print fulfillment needs attention", detail: "We received your payment, but the print provider reported a problem.", needsHelp: true };
   }

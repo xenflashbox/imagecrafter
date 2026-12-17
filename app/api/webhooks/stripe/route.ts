@@ -15,7 +15,7 @@ import {
   sendPackPurchaseEmail,
   sendPrintPurchaseEmail,
 } from "@/lib/services/email-notification";
-import { recordPrintSubmissionBlock, submitPaidPrint } from "@/lib/services/submit-paid-print";
+import { recordPrintSubmissionBlock, SANDBOX_PRINT_HOLD, submitPaidPrint } from "@/lib/services/submit-paid-print";
 import { ensurePortraitUpscaled } from "@/lib/services/portrait-fulfillment";
 import { grantPackCredits, getCreditBalance, refundPackCredits } from "@/lib/services/credits";
 import { resolvePackPrice } from "@/lib/services/pricing";
@@ -543,6 +543,7 @@ async function handlePortraitCheckoutCompleted(
   const customerName =
     session.customer_details?.name || order.name || undefined;
 
+  const sandboxPrint = order.type === "print" && (!session.livemode || session.id.startsWith("cs_test_"));
   const shippingDetails = session.collected_information?.shipping_details;
   const shippingAddress = shippingDetails?.address;
   const settled = await prisma.$transaction(async (tx) => {
@@ -559,6 +560,7 @@ async function handlePortraitCheckoutCompleted(
         email: customerEmail,
         name: customerName || null,
         stripePaymentIntentId: paymentIntentId,
+        ...(sandboxPrint ? { fulfillmentStatus: SANDBOX_PRINT_HOLD } : {}),
         ...(order.type === "digital" ? {
           maxDownloads: MAX_DOWNLOADS,
           downloadExpiresAt: new Date(Date.now() + EXPIRY_HOURS * 3600 * 1000),
@@ -582,7 +584,7 @@ async function handlePortraitCheckoutCompleted(
     if (order.type === "digital") await queueDigitalDelivery(tx, orderId, order.portraitId);
     return true;
   });
-  if (!settled) return;
+  if (!settled || sandboxPrint) return;
 
   await logAnalyticsEvent({
     eventName: "purchase_completed",
