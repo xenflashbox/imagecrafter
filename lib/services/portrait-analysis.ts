@@ -298,10 +298,11 @@ export async function analyzePortraitPhoto(
     const { base64, mediaType } = await fetchImageAsBase64(imageUrl);
     console.log("[PortraitAnalysis] Image fetched, media type:", mediaType);
 
-    // Call Anthropic API with vision
+    // Keep the output budget for the requested text instead of adaptive thinking.
     const response = await anthropic.messages.create({
       model: VISION_MODEL,
-      max_tokens: 1024,
+      thinking: { type: "disabled" },
+      max_tokens: 2048,
       system: ANALYSIS_SYSTEM_PROMPT,
       messages: [
         {
@@ -329,10 +330,16 @@ export async function analyzePortraitPhoto(
     const content = textContent && "text" in textContent ? textContent.text : null;
 
     if (!content) {
+      console.warn("[PortraitAnalysis] No text returned", {
+        stopReason: response.stop_reason,
+        outputTokens: response.usage.output_tokens,
+      });
       return { success: false, error: "No analysis returned from AI service" };
     }
 
-    console.log("[PortraitAnalysis] Raw response:", content.substring(0, 200));
+    if (response.stop_reason === "max_tokens") {
+      return { success: false, error: "Photo analysis exceeded its output limit" };
+    }
 
     // Parse JSON — strip markdown code blocks if present
     const jsonText = content
@@ -393,6 +400,7 @@ export async function checkStylePresence(
     const { base64, mediaType } = await fetchImageAsBase64(imageUrl);
     const response = await anthropic.messages.create({
       model: VISION_MODEL,
+      thinking: { type: "disabled" },
       max_tokens: 16,
       messages: [
         {
@@ -468,6 +476,7 @@ export async function checkIdentityPresence(
     });
     const response = await anthropic.messages.create({
       model: VISION_MODEL,
+      thinking: { type: "disabled" },
       max_tokens: 16,
       messages: [
         {
@@ -535,6 +544,7 @@ export async function checkIpSafety(imageUrl: string): Promise<IpSafety> {
     const { base64, mediaType } = await fetchImageAsBase64(imageUrl);
     const observation = await anthropic.messages.create({
       model: VISION_MODEL,
+      thinking: { type: "disabled" },
       max_tokens: 300,
       messages: [
         {
@@ -571,6 +581,7 @@ Report only what you can actually see. Do not guess at a border that is not draw
 
     const ruling = await anthropic.messages.create({
       model: VISION_MODEL,
+      thinking: { type: "disabled" },
       max_tokens: 200,
       messages: [
         {
@@ -701,6 +712,7 @@ export async function checkStandInFidelity(
     ]);
     const response = await anthropic.messages.create({
       model: VISION_MODEL,
+      thinking: { type: "disabled" },
       max_tokens: 400,
       messages: [
         {
@@ -830,6 +842,7 @@ export async function rankStandInCandidates(
       });
     const response = await anthropic.messages.create({
       model: VISION_MODEL,
+      thinking: { type: "disabled" },
       max_tokens: 900,
       messages: [
         {
