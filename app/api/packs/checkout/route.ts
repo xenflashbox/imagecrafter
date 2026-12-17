@@ -75,6 +75,7 @@ export async function GET(request: NextRequest) {
       packSku: pack.sku,
       packUserId: userId,
       credits: String(pack.credits),
+      packName: pack.name,
       ...(ttclid ? { ttclid } : {}),
       ...(ttp ? { ttp } : {}),
       ...(fbc ? { fbc } : {}),

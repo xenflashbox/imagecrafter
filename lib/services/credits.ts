@@ -25,43 +25,51 @@ export async function getCreditBalance(userId: string): Promise<number> {
   return result._sum.delta ?? 0;
 }
 
-/**
- * Grant pack credits after a paid Stripe checkout. Idempotent: the unique
- * stripeSessionId column rejects webhook replays (P2002 → already granted).
- */
+/** Both the grant and full refund are serialized for the same checkout. */
 export async function grantPackCredits(params: {
   userId: string;
   packSku: string;
   credits: number;
   stripeSessionId: string;
-}): Promise<{ granted: boolean; alreadyGranted: boolean }> {
+}): Promise<{ granted: boolean; alreadyGranted: boolean; refunded?: boolean }> {
   const { userId, packSku, credits, stripeSessionId } = params;
-  if (credits <= 0) {
-    throw new Error(`Refusing pack grant with non-positive credits: ${credits}`);
+  if (!Number.isInteger(credits) || credits <= 0 || credits > 2147483647) {
+    throw new Error("Refusing an invalid pack credit grant");
   }
-  try {
-    await prisma.creditLedger.create({
-      data: {
-        userId,
-        delta: credits,
-        reason: "pack_grant",
-        stripeSessionId,
-        packSku,
-      },
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${"pack-checkout:" + stripeSessionId}))`;
+    const reversal = await tx.creditLedger.findUnique({ where: { stripeSessionId: `refund_${stripeSessionId}` } });
+    if (reversal) return { granted: false, alreadyGranted: false, refunded: true };
+
+    const existing = await tx.creditLedger.findUnique({ where: { stripeSessionId } });
+    if (existing) return { granted: false, alreadyGranted: true };
+
+    await tx.creditLedger.create({
+      data: { userId, delta: credits, reason: "pack_grant", stripeSessionId, packSku },
     });
     return { granted: true, alreadyGranted: false };
-  } catch (err) {
-    if (
-      err instanceof Prisma.PrismaClientKnownRequestError &&
-      err.code === "P2002"
-    ) {
-      console.warn(
-        `[credits] pack grant already recorded for session ${stripeSessionId} — webhook replay ignored`
-      );
-      return { granted: false, alreadyGranted: true };
+  });
+}
+
+export async function refundPackCredits(params: { userId: string; packSku: string; stripeSessionId: string }) {
+  const { userId, packSku, stripeSessionId } = params;
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext(${"pack-checkout:" + stripeSessionId}))`;
+    const refundId = `refund_${stripeSessionId}`;
+    if (await tx.creditLedger.findUnique({ where: { stripeSessionId: refundId } })) return null;
+    const grant = await tx.creditLedger.findUnique({ where: { stripeSessionId } });
+    if (grant && (grant.reason !== "pack_grant" || grant.userId !== userId || grant.packSku !== packSku || grant.delta <= 0)) {
+      throw new Error("Pack refund does not match the original grant");
     }
-    throw err;
-  }
+    const reversed = grant?.delta ?? 0;
+    // A full refund can arrive ahead of Checkout completion. The zero-value
+    // marker prevents a delayed payment event from crediting a refunded pack.
+    await tx.creditLedger.create({
+      data: { userId, delta: -reversed, reason: "refund", stripeSessionId: refundId, packSku },
+    });
+    return reversed;
+  });
 }
 
 export class InsufficientCreditsError extends Error {

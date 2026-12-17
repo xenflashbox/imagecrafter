@@ -30,36 +30,55 @@ const TTL_MS = 5 * 60 * 1000;
 let cache: { at: number; catalog: Map<string, CatalogPrice> } | null = null;
 let inflight: Promise<Map<string, CatalogPrice>> | null = null;
 
-async function fetchCatalog(): Promise<Map<string, CatalogPrice>> {
-  const stripe = new Stripe(requireEnv("STRIPE_SECRET_KEY"));
-  const catalog = new Map<string, CatalogPrice>();
+export function selectPortraitPrices(prices: Iterable<Stripe.Price>): Map<string, CatalogPrice> {
+  const bySku = new Map<string, Array<{ productId: string; isDefault: boolean; price: CatalogPrice }>>();
 
-  for await (const price of stripe.prices.list({
-    active: true,
-    limit: 100,
-    expand: ["data.product"],
-  })) {
+  for (const price of prices) {
     const product = price.product;
-    if (typeof product === "string" || product.deleted || !product.active) continue;
+    if (typeof product === "string" || product.deleted || !product.active ||
+        !price.active || price.currency !== "usd" || price.type !== "one_time" ||
+        price.billing_scheme !== "per_unit" || price.transform_quantity ||
+        price.unit_amount == null || !Number.isInteger(price.unit_amount) || price.unit_amount <= 0) continue;
     const sku = product.metadata?.sku;
-    if (!sku || price.unit_amount == null) continue;
-
-    // A product with several active prices is ambiguous, so prefer the one
-    // Stripe itself calls default — that is what repricing sets.
-    const isDefault = product.default_price === price.id;
-    if (catalog.has(sku) && !isDefault) continue;
-
+    if (!sku) continue;
+    const defaultPriceId = typeof product.default_price === "string" ? product.default_price : product.default_price?.id;
     const credits = Number(product.metadata?.credits);
-    catalog.set(sku, {
-      sku,
-      priceId: price.id,
-      unitAmount: price.unit_amount,
-      name: product.name,
-      credits: Number.isFinite(credits) && credits > 0 ? credits : null,
+    const candidates = bySku.get(sku) ?? [];
+    candidates.push({
+      productId: product.id,
+      isDefault: defaultPriceId === price.id,
+      price: {
+        sku, priceId: price.id, unitAmount: price.unit_amount, name: product.name,
+        credits: Number.isInteger(credits) && credits > 0 && credits <= 2147483647 ? credits : null,
+      },
     });
+    bySku.set(sku, candidates);
   }
 
-  if (catalog.size === 0) throw new Error("Stripe returned no active priced products");
+  const catalog = new Map<string, CatalogPrice>();
+  for (const [sku, candidates] of bySku) {
+    const first = candidates[0];
+    if (candidates.some((candidate) => candidate.productId !== first.productId)) continue;
+    const preferred = candidates.find((candidate) => candidate.isDefault);
+    if (preferred) catalog.set(sku, preferred.price);
+    else if (candidates.length === 1) catalog.set(sku, first.price);
+  }
+  return catalog;
+}
+
+async function fetchCatalog(): Promise<Map<string, CatalogPrice>> {
+  const stripe = new Stripe(requireEnv("STRIPE_SECRET_KEY"));
+  const prices: Stripe.Price[] = [];
+  for await (const price of stripe.prices.list({
+    active: true,
+    currency: "usd",
+    type: "one_time",
+    limit: 100,
+    expand: ["data.product"],
+  })) prices.push(price);
+
+  const catalog = selectPortraitPrices(prices);
+  if (catalog.size === 0) throw new Error("Stripe returned no active USD portrait prices");
   return catalog;
 }
 
