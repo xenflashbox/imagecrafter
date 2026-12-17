@@ -24,7 +24,9 @@ import type { CharacterProfile, Template, TemplatePreset } from "@prisma/client"
 
 // Use AI_GATEWAY_API_KEY if available, fall back to DEVMAESTRO_API_KEY
 const AI_GATEWAY_KEY = process.env.AI_GATEWAY_API_KEY || process.env.DEVMAESTRO_API_KEY || "";
-const AI_MODEL = process.env.AI_MODEL || "claude-sonnet-4-20250514";
+// Previous default claude-sonnet-4-20250514 is from the retired Sonnet 4 line.
+// Keep current; prefer setting AI_MODEL in Infisical/Vercel.
+const AI_MODEL = process.env.AI_MODEL || "claude-sonnet-5-5";
 // Enable fallback mode when AI gateway is unavailable
 const AI_ENHANCEMENT_REQUIRED = process.env.AI_ENHANCEMENT_REQUIRED === "true";
 
