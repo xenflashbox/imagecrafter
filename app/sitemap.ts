@@ -36,6 +36,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "daily" as const,
       priority: 0.9,
     },
+    { url: `${baseUrl}/portrait-gifts` },
     { url: `${baseUrl}/blog` },
     ...LEGAL_LINKS.map((l) => ({
       url: `${baseUrl}${l.href}`,

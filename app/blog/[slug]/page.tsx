@@ -33,6 +33,8 @@ import {
 import { Calendar, Clock, ArrowLeft, Share2 } from "lucide-react";
 import { AuthorAvatar } from "@/components/author-avatar";
 import { ArticleBody } from "@/components/article-body";
+import { CampaignLink } from "@/components/campaign-link";
+import { editorialPortraitLink } from "@/lib/editorial-portrait-links";
 
 export const dynamic = "force-dynamic";
 
@@ -237,6 +239,8 @@ export default async function BlogPostPage({
     ],
   };
 
+  const portraitLink = editorialPortraitLink(post.slug);
+
   return (
     <>
       {/* Structured data */}
@@ -402,6 +406,14 @@ export default async function BlogPostPage({
           </div>
         )}
 
+        {post.slug === "two-pets-in-one-portrait-photos-that-actually-work" && (
+          <aside className="mx-auto mb-8 max-w-3xl px-6">
+            <p className="border-l-2 border-accent pl-4 text-sm leading-6 text-ink-muted">
+              ImageCrafter currently paints one pet per portrait. For a pair, use a separate photo for each pet and choose the same style.
+            </p>
+          </aside>
+        )}
+
         {/* Share + CTA */}
         <div className="border-t border-rim">
           <div className="max-w-3xl mx-auto px-6 py-10 flex flex-col md:flex-row items-center justify-between gap-6">
@@ -449,12 +461,14 @@ export default async function BlogPostPage({
               </a>
             </div>
 
-            <Link
-              href="/"
-              className="px-6 py-3 rounded-xl bg-accent text-canvas hover:opacity-90 font-medium transition-all text-sm whitespace-nowrap"
+            <CampaignLink
+              href={portraitLink.href}
+              eventName="landing_cta_clicked"
+              eventMetadata={{ page: "blog", article: post.slug, destination: portraitLink.href }}
+              className="px-6 py-3 rounded-xl bg-accent text-canvas hover:opacity-90 font-medium transition-all text-sm"
             >
-              Try Portrait Studio Free →
-            </Link>
+              {portraitLink.label} →
+            </CampaignLink>
           </div>
         </div>
 
