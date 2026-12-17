@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { pushContact } from "@/lib/services/mautic";
 import { deliverMauticCapture } from "@/lib/services/mautic-delivery";
+import { reconcileGelatoOrders } from "@/lib/services/reconcile-gelato-orders";
 
 /**
  * Drains MauticCapture rows the webhook could not push.
@@ -27,6 +28,13 @@ export async function GET(request: NextRequest) {
   if (request.headers.get("Authorization") !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+
+  // Use the same scheduled invocation for outbound contact retries and
+  // read-only supplier updates. One integration cannot block the other.
+  const gelato = reconcileGelatoOrders().catch(() => {
+    console.error("[gelato-reconcile] Could not load print orders");
+    return { checked: 0, failed: 0, unavailable: true };
+  });
 
   const pending = await prisma.mauticCapture.findMany({
     where: { status: "failed", attempts: { lt: MAX_ATTEMPTS } },
@@ -69,5 +77,6 @@ export async function GET(request: NextRequest) {
     superseded,
     skipped,
     exhausted,
+    gelato: await gelato,
   });
 }

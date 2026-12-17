@@ -241,14 +241,11 @@ async function prodigiRequest<T>(
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  const text = await res.text();
   if (!res.ok) {
-    throw new Error(
-      `Prodigi API error ${res.status} for ${method} ${path}: ${text}`
-    );
+    throw new Error(`Prodigi API error ${res.status} for ${method} ${path}`);
   }
 
-  return JSON.parse(text) as T;
+  return res.json() as Promise<T>;
 }
 
 class GelatoOrderRejected extends Error {}
@@ -268,6 +265,7 @@ async function gelatoRequest<T>(
       "Content-Type": "application/json",
     },
     body: body ? JSON.stringify(body) : undefined,
+    ...(method === "GET" && { signal: AbortSignal.timeout(6000), cache: "no-store" }),
   });
 
   if (!res.ok) {
@@ -279,6 +277,10 @@ async function gelatoRequest<T>(
   }
 
   return res.json() as Promise<T>;
+}
+
+export async function getGelatoOrder(providerOrderId: string): Promise<unknown> {
+  return gelatoRequest<unknown>("GET", `/orders/${encodeURIComponent(providerOrderId)}`);
 }
 
 // =============================================================================
@@ -509,7 +511,7 @@ export async function createPrintFulfillmentOrder(
 
   if (outcome === "createdwithissues") {
     console.warn(
-      `[print-fulfillment] Prodigi order ${response.order.id} created WITH ISSUES for Order ${params.orderId}: ${JSON.stringify(response.order.status?.issues ?? [])}`
+      `[print-fulfillment] Prodigi order ${response.order.id} created with ${response.order.status?.issues?.length ?? 0} issue(s) for Order ${params.orderId}`
     );
   }
 
