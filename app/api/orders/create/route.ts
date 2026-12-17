@@ -228,7 +228,9 @@ export async function GET(request: NextRequest) {
   const attribution = attributionFromRequest(request);
 
   // --- Build Stripe Checkout Session ---
-  const sessionConfig: Stripe.Checkout.SessionCreateParams = {
+  const sessionConfig: Stripe.Checkout.SessionCreateParams & {
+    managed_payments?: { enabled: false };
+  } = {
     mode: "payment",
     // price_data rather than the bare Stripe price id: only an inline product
     // can carry this customer's own portrait as the checkout image. The amount
@@ -271,6 +273,7 @@ export async function GET(request: NextRequest) {
 
   // Print orders: collect shipping address
   if (type === "print") {
+    sessionConfig.managed_payments = { enabled: false };
     sessionConfig.shipping_address_collection = {
       allowed_countries: ["US", "CA", "GB", "AU", "DE", "FR", "IT", "ES", "NL"],
     };
