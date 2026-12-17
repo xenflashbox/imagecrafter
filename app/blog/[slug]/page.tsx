@@ -34,7 +34,8 @@ import { Calendar, Clock, ArrowLeft, Share2 } from "lucide-react";
 import { AuthorAvatar } from "@/components/author-avatar";
 import { ArticleBody } from "@/components/article-body";
 import { CampaignLink } from "@/components/campaign-link";
-import { editorialPortraitLink } from "@/lib/editorial-portrait-links";
+import { petStylePath, petStyles } from "@/lib/pet-portrait-styles";
+import { editorialPortraitLink, PET_STYLE_COMPARISON_ARTICLE } from "@/lib/editorial-portrait-links";
 
 export const dynamic = "force-dynamic";
 
@@ -471,6 +472,27 @@ export default async function BlogPostPage({
             </CampaignLink>
           </div>
         </div>
+
+        {post.slug === PET_STYLE_COMPARISON_ARTICLE && (
+          <section aria-labelledby="article-pet-styles" className="mx-auto max-w-4xl px-6 pb-10">
+            <h2 id="article-pet-styles" className="font-display text-2xl">Compare styles on the same dog and cat</h2>
+            <ul className="mt-4 grid gap-3 sm:grid-cols-3">
+              {petStyles.map((style) => (
+                <li key={style.slug}>
+                  <CampaignLink
+                    href={petStylePath(style)}
+                    eventName="landing_cta_clicked"
+                    eventMetadata={{ page: "blog", article: post.slug, pack: style.pack, variant: style.variant }}
+                    className="block h-full border border-rim p-4 hover:border-accent-rim"
+                  >
+                    <span className="block font-medium">{style.name}</span>
+                    <span className="mt-1 block text-sm text-ink-muted">{style.character}</span>
+                  </CampaignLink>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* Related Posts */}
         {relatedPosts.length > 0 && (

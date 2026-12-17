@@ -1,4 +1,15 @@
+import { petStylePath, petStyles } from "./pet-portrait-styles";
+
+export const PET_STYLE_COMPARISON_ARTICLE = "dog-painting-styles-watercolor-vs-oil-vs-renaissance";
+export const BAROQUE_ARTICLE = "baroque-pet-portraits-drama-depth-and-old-master-light";
+
+const baroqueStyle = petStyles.find((style) => style.slug === "baroque")!;
+
 export function editorialPortraitLink(slug: string) {
+  if (slug === BAROQUE_ARTICLE || slug === "royal-pet-portraits-transform-your-pet-into-royalty") {
+    return { href: petStylePath(baroqueStyle), label: "See Baroque Royalty examples" };
+  }
+
   if (/memorial|rainbow-bridge|pet-loss|passed-away/.test(slug)) {
     return { href: "/memorial", label: "Explore memorial portraits" };
   }
