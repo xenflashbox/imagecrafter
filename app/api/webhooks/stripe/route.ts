@@ -17,7 +17,7 @@ import {
 } from "@/lib/services/email-notification";
 import { recordPrintSubmissionBlock, submitPaidPrint } from "@/lib/services/submit-paid-print";
 import { ensurePortraitUpscaled } from "@/lib/services/portrait-fulfillment";
-import { grantPackCredits, getCreditBalance } from "@/lib/services/credits";
+import { grantPackCredits, getCreditBalance, refundPackCredits } from "@/lib/services/credits";
 import { resolvePackPrice } from "@/lib/services/pricing";
 import { trackTikTokEvent } from "@/lib/services/tiktok-events";
 import { trackMetaEvent } from "@/lib/services/meta-events";
@@ -371,6 +371,7 @@ async function handlePackCheckoutCompleted(
   packSku: string,
   purchasedAt: Date
 ) {
+  if (session.mode !== "payment" || session.payment_status !== "paid") return;
   const userId = session.metadata?.packUserId;
   if (!userId) {
     // Should be impossible — /api/packs/checkout requires Clerk auth.
@@ -380,13 +381,15 @@ async function handlePackCheckoutCompleted(
     );
   }
 
-  const pack = await resolvePackPrice(packSku);
-  const credits = pack?.credits ?? parseInt(session.metadata?.credits || "0");
-  if (!credits || credits <= 0) {
-    throw new Error(
-      `[stripe-webhook] Pack checkout ${session.id}: unknown SKU ${packSku} and no credits in metadata — cannot grant`
-    );
+  // Snapshot what the buyer agreed to. Older sessions without a snapshot
+  // can fall back to the catalog, but repricing must not change a signed sale.
+  const snapshot = session.metadata?.credits;
+  const pack = snapshot === undefined ? await resolvePackPrice(packSku) : null;
+  const credits = snapshot === undefined ? pack?.credits : /^\d+$/.test(snapshot) ? Number(snapshot) : null;
+  if (!credits || !Number.isInteger(credits) || credits > 2147483647) {
+    throw new Error("Paid pack checkout has no valid purchased credit quantity");
   }
+  const packName = session.metadata?.packName || pack?.name || packSku;
 
   const result = await grantPackCredits({
     userId,
@@ -394,6 +397,8 @@ async function handlePackCheckoutCompleted(
     credits,
     stripeSessionId: session.id,
   });
+
+  if (result.refunded) return;
 
   if (result.granted) {
     console.log(
@@ -413,7 +418,7 @@ async function handlePackCheckoutCompleted(
       sendPackPurchaseEmail({
         to: email,
         name: session.customer_details?.name || undefined,
-        packName: pack?.name || packSku,
+        packName,
         credits,
         amount: amountCents,
         currency: (session.currency || "usd").toUpperCase(),
@@ -434,7 +439,7 @@ async function handlePackCheckoutCompleted(
       purchasedAt,
       name: session.customer_details?.name,
       purchaseType: "pack",
-      style: pack?.name || packSku,
+      style: packName,
     });
   }
 
@@ -453,7 +458,7 @@ async function handlePackCheckoutCompleted(
     value: amountCents / 100,
     currency: "USD",
     contentId: packSku,
-    contentName: pack?.name || packSku,
+    contentName: packName,
   });
   await trackMetaEvent({
     event: "Purchase",
@@ -466,7 +471,7 @@ async function handlePackCheckoutCompleted(
     value: amountCents / 100,
     currency: "USD",
     contentId: packSku,
-    contentName: pack?.name || packSku,
+    contentName: packName,
   });
 }
 
@@ -874,36 +879,8 @@ async function clawBackPackCredits(
     return;
   }
 
-  const pack = await resolvePackPrice(packSku);
-  const credits = pack?.credits ?? parseInt(session.metadata?.credits || "0");
-  if (!credits || credits <= 0) {
-    console.error(
-      `[stripe-webhook] Pack refund ${session.id}: unknown SKU ${packSku} and no credits in metadata — CREDITS NOT CLAWED BACK, MANUAL REVIEW REQUIRED`
-    );
-    return;
-  }
-
-  try {
-    // The grant row already holds the raw session id in the unique column, so
-    // the reversal keys off a prefixed form — same replay protection, no clash.
-    await prisma.creditLedger.create({
-      data: {
-        userId,
-        delta: -credits,
-        reason: "refund",
-        stripeSessionId: `refund_${session.id}`,
-        packSku,
-      },
-    });
-  } catch (err) {
-    if (
-      err instanceof Prisma.PrismaClientKnownRequestError &&
-      err.code === "P2002"
-    ) {
-      return; // webhook replay
-    }
-    throw err;
-  }
+  const credits = await refundPackCredits({ userId, packSku, stripeSessionId: session.id });
+  if (credits === null) return;
 
   const balance = await getCreditBalance(userId);
   if (balance < 0) {
