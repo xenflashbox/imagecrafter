@@ -220,7 +220,26 @@ export async function swapFaceIntoScene(
   }
 }
 
-const REAL_ESRGAN_MODEL = "nightmareai/real-esrgan";
+// Version-pinned via env to escape the public "owner/model" shared-pool routing,
+// which put every upscale on a community GPU whose VRAM other users' jobs had
+// already consumed — the source of the Oct 2026 `CUDA out of memory` failures.
+// An unversioned name silently uses the shared pool; set REPLICATE_UPSCALE_MODEL
+// to a pinned "owner/model:version" (or a private Deployment) for the print path.
+const REAL_ESRGAN_MODEL =
+  (process.env.REPLICATE_UPSCALE_MODEL as `${string}/${string}` | `${string}/${string}:${string}`) ||
+  "nightmareai/real-esrgan";
+
+/** Transient GPU failures that a fresh instance usually clears on retry. */
+const TRANSIENT_UPSCALE_PATTERNS = [
+  /CUDA out of memory/i,
+  /out of memory/i,
+  /Prediction interrupted/i,
+  /please retry/i,
+];
+
+function isTransientUpscaleError(message: string): boolean {
+  return TRANSIENT_UPSCALE_PATTERNS.some((p) => p.test(message));
+}
 
 export interface UpscaleResult {
   success: boolean;
@@ -238,7 +257,8 @@ export interface UpscaleResult {
  * The temporary Replicate upload is always deleted before returning.
  */
 export async function upscalePortraitBuffer(
-  imageBuffer: Buffer
+  imageBuffer: Buffer,
+  { attempts = Number(process.env.UPSCALE_ATTEMPTS) || 3 }: { attempts?: number } = {}
 ): Promise<UpscaleResult> {
   if (!replicate) {
     return {
@@ -256,13 +276,35 @@ export async function upscalePortraitBuffer(
     )) as ReplicateFile;
     uploadedId = file.id;
 
-    const output = await replicate.run(REAL_ESRGAN_MODEL, {
-      input: {
-        image: file.urls.get,
-        scale: 4,
-        face_enhance: false,
-      },
-    });
+    // Retry transient GPU failures (shared-pool OOM, interrupted predictions).
+    // The upload above is reused across attempts — only the GPU run is retried,
+    // each attempt a fresh instance that usually has the VRAM the last lacked.
+    let output: unknown;
+    let lastErr: Error | null = null;
+    for (let attempt = 1; attempt <= Math.max(1, attempts); attempt++) {
+      try {
+        output = await replicate.run(REAL_ESRGAN_MODEL, {
+          input: {
+            image: file.urls.get,
+            scale: 4,
+            face_enhance: false,
+          },
+        });
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err instanceof Error ? err : new Error(String(err));
+        if (attempt < attempts && isTransientUpscaleError(lastErr.message)) {
+          const backoffMs = 1500 * attempt;
+          console.warn(
+            `[Upscale] Transient failure on attempt ${attempt}/${attempts} (${lastErr.message}); retrying in ${backoffMs}ms`
+          );
+          await new Promise((r) => setTimeout(r, backoffMs));
+          continue;
+        }
+        throw lastErr;
+      }
+    }
 
     const imageUrl = extractUrlFromOutput(output);
     if (!imageUrl) {

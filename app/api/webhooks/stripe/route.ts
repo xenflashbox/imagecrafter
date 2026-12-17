@@ -17,6 +17,7 @@ import {
   sendPrintPurchaseEmail,
 } from "@/lib/services/email-notification";
 import { createPrintFulfillmentOrder } from "@/lib/services/print-fulfillment";
+import { ensurePortraitUpscaled } from "@/lib/services/portrait-fulfillment";
 import { grantPackCredits, getCreditBalance } from "@/lib/services/credits";
 import { resolvePackPrice } from "@/lib/services/pricing";
 import { trackTikTokEvent } from "@/lib/services/tiktok-events";
@@ -25,6 +26,11 @@ import { captureBuyer } from "@/lib/services/mautic";
 import { requireEnv } from "@/lib/env";
 import { expirePortraitOrder } from "@/lib/services/expire-portrait-order";
 import { logAnalyticsEvent, logStripeEvent } from "@/lib/services/analytics";
+
+// The print purchase path runs the ×4 hi-res upscale before submitting to the
+// print provider (lib/services/portrait-fulfillment.ts), so raise the function
+// budget beyond the default to leave headroom for the upscale + retries.
+export const maxDuration = 300;
 
 // Built per request, not at module scope: Next.js collects page data during the
 // build, so a module-scope client makes every build require a live payment key.
@@ -646,73 +652,87 @@ async function handlePortraitCheckoutCompleted(
     }
 
     // --- PRINT FULFILLMENT ---
-    // Submit to Gelato immediately after payment confirmed; Prodigi remains a
-    // fallback inside the fulfillment service.
-    // Failures are logged but do NOT block the webhook response —
-    // the order can be re-submitted manually via /api/print/order.
-    const hiResUrl = order.portrait?.hiResImageUrl;
-    if (
-      hiResUrl &&
+    // A print needs the ×4 UPSCALED hi-res — the preview path stores only the
+    // ~1MP native source, which would print soft at 8x10. So upscale FIRST, then
+    // submit to Gelato (Prodigi is the fallback inside the fulfillment service)
+    // with the delivery-grade URL. If the upscale fails for good, do NOT submit a
+    // low-res print: flag submission_blocked_pending_upscale for a manual retry
+    // via /api/print/order. Nothing here fails the webhook (payment already settled).
+    const haveShipping = Boolean(
       shippingAddress &&
-      shippingAddress.line1 &&
-      shippingAddress.city &&
-      shippingAddress.postal_code &&
-      shippingAddress.country
-    ) {
-      try {
-        const { provider, fulfillmentOrderId, fulfillmentStatus } = await createPrintFulfillmentOrder({
-          orderId,
-          portraitId: order.portraitId,
-          hiResImageUrl: hiResUrl,
-          sku: order.printProductSku || "ART-8x10",
-          frame: order.printFrame || undefined,
-          recipient: {
-            name: shippingDetails?.name || customerName || "Customer",
-            email: customerEmail,
-            line1: shippingAddress.line1,
-            line2: shippingAddress.line2 || undefined,
-            city: shippingAddress.city,
-            state: shippingAddress.state || undefined,
-            zip: shippingAddress.postal_code,
-            country: shippingAddress.country,
-          },
-        });
+        shippingAddress.line1 &&
+        shippingAddress.city &&
+        shippingAddress.postal_code &&
+        shippingAddress.country
+    );
 
-        await prisma.order.update({
-          where: { id: orderId },
-          data: {
-            fulfillmentOrderId,
-            fulfillmentProvider: provider,
-            fulfillmentStatus,
-            status: "fulfilled",
-          },
-        });
-
-        console.log(
-          `[stripe-webhook] Print fulfillment order ${fulfillmentOrderId} created via ${provider} for print order ${orderId} (status=${fulfillmentStatus})`
-        );
-      } catch (fulfillmentError) {
-        // Don't fail the webhook (payment already settled), but PERSIST the
-        // failure — a log line alone left paid-but-unfulfilled orders
-        // invisible (fail-open audit, fix directive P1#3). Re-submit
-        // manually via /api/print/order.
-        console.error(
-          `[stripe-webhook] Print fulfillment submission failed for order ${orderId}:`,
-          fulfillmentError
-        );
-        await prisma.order.update({
-          where: { id: orderId },
-          data: { fulfillmentStatus: "submission_failed" },
-        });
-      }
-    } else {
+    if (!haveShipping) {
       console.warn(
-        `[stripe-webhook] Skipping print fulfillment submission for order ${orderId}: missing hi-res URL or shipping address`
+        `[stripe-webhook] Skipping print fulfillment submission for order ${orderId}: missing shipping address`
       );
       await prisma.order.update({
         where: { id: orderId },
         data: { fulfillmentStatus: "submission_blocked_missing_data" },
       });
+    } else {
+      const upscaleResult = await ensurePortraitUpscaled(order.portraitId);
+      if (!upscaleResult.success || !upscaleResult.upscaled || !upscaleResult.hiResImageUrl) {
+        console.error(
+          `[stripe-webhook] Print order ${orderId}: hi-res upscale did not complete ` +
+            `(${upscaleResult.error}); NOT submitting a low-res print. Flag for manual upscale + resubmit.`
+        );
+        await prisma.order.update({
+          where: { id: orderId },
+          data: { fulfillmentStatus: "submission_blocked_pending_upscale" },
+        });
+      } else {
+        try {
+          const { provider, fulfillmentOrderId, fulfillmentStatus } = await createPrintFulfillmentOrder({
+            orderId,
+            portraitId: order.portraitId,
+            hiResImageUrl: upscaleResult.hiResImageUrl,
+            sku: order.printProductSku || "ART-8x10",
+            frame: order.printFrame || undefined,
+            recipient: {
+              name: shippingDetails?.name || customerName || "Customer",
+              email: customerEmail,
+              line1: shippingAddress!.line1!,
+              line2: shippingAddress!.line2 || undefined,
+              city: shippingAddress!.city!,
+              state: shippingAddress!.state || undefined,
+              zip: shippingAddress!.postal_code!,
+              country: shippingAddress!.country!,
+            },
+          });
+
+          await prisma.order.update({
+            where: { id: orderId },
+            data: {
+              fulfillmentOrderId,
+              fulfillmentProvider: provider,
+              fulfillmentStatus,
+              status: "fulfilled",
+            },
+          });
+
+          console.log(
+            `[stripe-webhook] Print fulfillment order ${fulfillmentOrderId} created via ${provider} for print order ${orderId} (status=${fulfillmentStatus})`
+          );
+        } catch (fulfillmentError) {
+          // Don't fail the webhook (payment already settled), but PERSIST the
+          // failure — a log line alone left paid-but-unfulfilled orders
+          // invisible (fail-open audit, fix directive P1#3). Re-submit
+          // manually via /api/print/order.
+          console.error(
+            `[stripe-webhook] Print fulfillment submission failed for order ${orderId}:`,
+            fulfillmentError
+          );
+          await prisma.order.update({
+            where: { id: orderId },
+            data: { fulfillmentStatus: "submission_failed" },
+          });
+        }
+      }
     }
   }
 }

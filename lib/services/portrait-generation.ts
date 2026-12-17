@@ -51,7 +51,8 @@ import { uploadPortraitPreview, uploadPortraitHiRes } from "./file-storage";
 import {
   isFacePreservationAvailable,
   swapFaceIntoScene,
-  upscalePortraitBuffer,
+  // upscalePortraitBuffer moved to the post-purchase path
+  // (lib/services/portrait-fulfillment.ts). The preview path no longer upscales.
 } from "./replicate-portrait";
 import { postToService, getFromService, serviceErrorMessage } from "./image-generation";
 import { publishProgress } from "./portrait-progress";
@@ -1109,24 +1110,19 @@ export async function generatePortrait(
   const newVersion = parseInt(existingVersions || "0", 10) + 1;
   console.log(`[PortraitGen] Generating version ${newVersion} for portrait ${portraitId}`);
 
-  // --- Step 12: Upscale ×4 + store the unwatermarked original ---
+  // --- Step 12: Store the unwatermarked native image as the hi-res SOURCE ---
   //
-  // The GPU upscaler is an enhancement, not permission to hide an otherwise
-  // completed portrait. If it is unavailable, preserve and store the native
-  // high-quality model output so the preview and digital purchase still work.
-  const upscale = await upscalePortraitBuffer(imageBuffer);
-  let deliveryBuffer = imageBuffer;
-  if (upscale.success && upscale.buffer) {
-    deliveryBuffer = upscale.buffer;
-    console.log(
-      `[PortraitGen] Upscaled ×4 in ${upscale.processingTimeMs}ms (${imageBuffer.length} → ${upscale.buffer.length} bytes)`
-    );
-  } else {
-    console.error(`[PortraitGen] Upscale failed: ${upscale.error}`);
-    console.warn("[PortraitGen] Falling back to the native unwatermarked output");
-  }
-
-  const hiResBuffer = await prepareHiResImage(deliveryBuffer);
+  // The ×4 Replicate upscale does NOT run here. Upscaling a free preview we are
+  // about to watermark and give away wastes money on the ~99% that never sell,
+  // and its shared-pool OOM used to kill otherwise-finished portraits. The
+  // native ~1MP output IS the digital deliverable; only a PRINT purchase needs
+  // more resolution, and that upscale runs post-payment
+  // (lib/services/portrait-fulfillment.ts), where a retry can be patient.
+  //
+  // What we store now is the clean, unwatermarked native model output at full
+  // quality — the private source the post-purchase print upscale reads, and
+  // already a correct digital fulfilment on its own.
+  const hiResBuffer = await prepareHiResImage(imageBuffer);
   let hiResImageUrl: string | undefined;
   if (hiResBuffer.success && hiResBuffer.buffer) {
     const hiResUpload = await uploadPortraitHiRes(hiResBuffer.buffer, portraitId, newVersion);
@@ -1134,7 +1130,7 @@ export async function generatePortrait(
   }
   if (!hiResImageUrl) {
     console.error(
-      `[PortraitGen] Hi-res prep/upload failed: ${hiResBuffer.error || "upload failed"}`
+      `[PortraitGen] Hi-res source prep/upload failed: ${hiResBuffer.error || "upload failed"}`
     );
     await prisma.portrait.update({
       where: { id: portraitId },

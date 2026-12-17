@@ -18,6 +18,7 @@ import { prisma } from "@/lib/prisma";
 import {
   createPrintFulfillmentOrder,
 } from "@/lib/services/print-fulfillment";
+import { ensurePortraitUpscaled } from "@/lib/services/portrait-fulfillment";
 
 export async function POST(request: NextRequest) {
   // Auth required — only authenticated users can manually trigger
@@ -98,10 +99,24 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: "Shipping address incomplete" }, { status: 422 });
   }
 
+  // Prints require the ×4 upscaled hi-res. Ensure it before submitting — this
+  // also recovers orders left in "submission_blocked_pending_upscale" when the
+  // post-purchase upscale failed. Idempotent: a no-op if already upscaled.
+  const upscaleResult = await ensurePortraitUpscaled(order.portrait.id);
+  if (!upscaleResult.success || !upscaleResult.upscaled || !upscaleResult.hiResImageUrl) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: `Hi-res upscale not ready — cannot submit a print-grade order (${upscaleResult.error || "upscale pending"})`,
+      },
+      { status: 422 }
+    );
+  }
+
   const { provider, fulfillmentOrderId, fulfillmentStatus } = await createPrintFulfillmentOrder({
     orderId: order.id,
     portraitId: order.portrait.id,
-    hiResImageUrl: order.portrait.hiResImageUrl,
+    hiResImageUrl: upscaleResult.hiResImageUrl,
     sku: order.printProductSku || "ART-8x10",
     frame: order.printFrame || undefined,
     wrap: undefined,
