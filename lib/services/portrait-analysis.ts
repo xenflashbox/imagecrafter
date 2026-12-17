@@ -156,7 +156,12 @@ Return ONLY valid JSON, no explanation or preamble.`;
 // gateway key — a production pipeline must not share a credential with
 // exploratory tooling (2026-07 incident).
 const ANTHROPIC_API_KEY = process.env.IMAGECRAFTER_ANTHROPIC_API_KEY || "";
-const VISION_MODEL = process.env.AI_VISION_MODEL || "claude-sonnet-4-5-20250929";
+// Fast/cheap vision-classification model for per-photo analysis. The previous
+// default (claude-sonnet-4-5-20250929) was RETIRED by Anthropic 2026-11-30,
+// which 404'd the analysis step and hard-failed every portrait. Keep this
+// current; prefer setting AI_VISION_MODEL in Infisical/Vercel so a future
+// retirement is a config change, not a code deploy.
+const VISION_MODEL = process.env.AI_VISION_MODEL || "claude-haiku-5-5";
 
 // Initialize Anthropic client
 const anthropic = ANTHROPIC_API_KEY ? new Anthropic({ apiKey: ANTHROPIC_API_KEY }) : null;
