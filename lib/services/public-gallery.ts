@@ -32,7 +32,6 @@ export async function getPublicGalleryPage({
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     select: {
       id: true,
-      sourceImageUrl: true,
       previewImageUrl: true,
       stylePackSlug: true,
       styleVariantSlug: true,

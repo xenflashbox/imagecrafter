@@ -7,7 +7,6 @@ import { trackEvent } from "@/lib/analytics-client";
 
 export type PublicGalleryItem = {
   id: string;
-  sourceImageUrl: string;
   previewImageUrl: string;
   stylePackSlug: string;
   styleVariantSlug: string;
@@ -114,15 +113,15 @@ export function PublicGallery({ initialItems, initialCursor }: { initialItems: P
           const style = [portrait.stylePackSlug, portrait.styleVariantSlug].filter(Boolean).map(titleCase).join(" / ");
           return (
             <article id={`portrait-${portrait.id}`} key={portrait.id} className="group min-w-0 scroll-mt-24 border-t border-rim pt-5">
-              <div className="grid grid-cols-2 gap-2 sm:gap-3">
-                <figure>
-                  <div className="artframe aspect-[4/5] bg-surface"><Image src={portrait.sourceImageUrl} alt={`Original pet photo before transformation ${index + 1}`} width={600} height={750} className="h-full w-full object-cover" sizes="(min-width: 1024px) 18vw, (min-width: 640px) 42vw, 48vw" /></div>
-                  <figcaption className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-faint">Before</figcaption>
-                </figure>
-                <figure>
-                  <div className="artframe aspect-[4/5] bg-surface"><Image src={portrait.previewImageUrl} alt={`Generated ${style} pet portrait ${index + 1}`} width={600} height={750} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025]" sizes="(min-width: 1024px) 18vw, (min-width: 640px) 42vw, 48vw" /></div>
-                  <figcaption className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-accent">After</figcaption>
-                </figure>
+              <div className="artframe aspect-[4/5] bg-surface">
+                <Image
+                  src={portrait.previewImageUrl}
+                  alt={`Generated ${style} pet portrait ${index + 1}`}
+                  width={600}
+                  height={750}
+                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.025]"
+                  sizes="(min-width: 1024px) 32vw, (min-width: 640px) 48vw, 90vw"
+                />
               </div>
               <div className="mt-3 flex items-start justify-between gap-3">
                 <p className="text-sm font-medium text-ink">{style || "Pet Portrait"}</p>
