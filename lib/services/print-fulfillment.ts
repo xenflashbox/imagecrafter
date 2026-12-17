@@ -560,18 +560,20 @@ export async function getProdigiOrderStatus(
 }
 
 /**
- * Extract the first tracking number/URL from Prodigi shipments array.
+ * Extract the first available tracking number/URL from Prodigi shipments.
  * Prodigi shipments look like: { carrier: { name, service }, tracking: { number, url } }
  */
 export function extractTracking(
   shipments: ProdigiShipment[]
 ): { trackingNumber: string | null; trackingUrl: string | null; carrier: string | null } {
-  const first = shipments[0];
+  const first = shipments.find((shipment) => shipment?.tracking?.number);
   if (!first) return { trackingNumber: null, trackingUrl: null, carrier: null };
 
+  const number = first.tracking?.number;
+  const url = first.tracking?.url;
   return {
-    trackingNumber: first.tracking?.number || null,
-    trackingUrl: first.tracking?.url || null,
+    trackingNumber: typeof number === "string" ? number : null,
+    trackingUrl: typeof url === "string" && /^https?:\/\//i.test(url) ? url : null,
     carrier: first.carrier?.name || null,
   };
 }
