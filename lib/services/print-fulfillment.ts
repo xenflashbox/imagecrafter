@@ -248,12 +248,19 @@ async function prodigiRequest<T>(
   return res.json() as Promise<T>;
 }
 
-class GelatoOrderRejected extends Error {}
+class GelatoApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
+}
+
+class GelatoOrderRejected extends GelatoApiError {}
 
 async function gelatoRequest<T>(
   method: "GET" | "POST",
   path: string,
-  body?: unknown
+  body?: unknown,
+  signal?: AbortSignal
 ): Promise<T> {
   if (!GELATO_API_KEY) {
     throw new Error("GELATO_API_KEY is not configured");
@@ -265,22 +272,37 @@ async function gelatoRequest<T>(
       "Content-Type": "application/json",
     },
     body: body ? JSON.stringify(body) : undefined,
-    ...(method === "GET" && { signal: AbortSignal.timeout(6000), cache: "no-store" }),
+    signal,
+    cache: "no-store",
   });
 
   if (!res.ok) {
     const message = `Gelato API returned HTTP ${res.status} for ${method} ${path}`;
     if ([400, 401, 403, 422].includes(res.status)) {
-      throw new GelatoOrderRejected(message);
+      throw new GelatoOrderRejected(res.status, message);
     }
-    throw new Error(message);
+    throw new GelatoApiError(res.status, message);
   }
 
   return res.json() as Promise<T>;
 }
 
 export async function getGelatoOrder(providerOrderId: string): Promise<unknown> {
-  return gelatoRequest<unknown>("GET", `/orders/${encodeURIComponent(providerOrderId)}`);
+  return gelatoRequest<unknown>("GET", `/orders/${encodeURIComponent(providerOrderId)}`, undefined, AbortSignal.timeout(6000));
+}
+
+export async function probeGelatoOrderAccess() {
+  try {
+    const result = await gelatoRequest<{ orders?: unknown }>(
+      "POST",
+      "/orders:search",
+      { orderReferenceIds: ["imagecrafter-provider-health-check"], limit: 1 },
+      AbortSignal.timeout(6000),
+    );
+    return { connected: Array.isArray(result.orders), providerHttpStatus: 200 };
+  } catch (error) {
+    return { connected: false, providerHttpStatus: error instanceof GelatoApiError ? error.status : null };
+  }
 }
 
 // =============================================================================
@@ -343,11 +365,12 @@ async function createGelatoOrder(
   const productUid = resolveGelatoProductUid(product, params.frame);
   if (!productUid) {
     throw new GelatoOrderRejected(
+      422,
       `No Gelato productUid for ${product.sku} frame=${params.frame || product.defaultFrame || "none"}`
     );
   }
   if (!params.recipient.email) {
-    throw new GelatoOrderRejected("Gelato print orders require a recipient email");
+    throw new GelatoOrderRejected(422, "Gelato print orders require a recipient email");
   }
 
   const { firstName, lastName } = splitName(params.recipient.name);
