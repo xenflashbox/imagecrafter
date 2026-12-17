@@ -37,6 +37,7 @@
  * Both flows use this same service; auth differences are handled upstream.
  */
 
+import { BAROQUE_PET_LIGHTING, petCompositionForStyle } from "./pet-style-composition";
 import { prisma } from "@/lib/prisma";
 import {
   analyzePortraitPhoto,
@@ -202,10 +203,6 @@ export function buildStandInDescriptor(
   return `a ${who}${age} with ${coloring}${hair}${face}${build}`;
 }
 
-function usesNaturalPetComposition(subjectType: string, variant?: string): boolean {
-  return subjectType === "pet" && (variant === "watercolor" || variant === "oil-painting");
-}
-
 /**
  * Build the step-1 stand-in scene prompt from the style template.
  * No identity-preservation block — identity is carried by step 2, not here.
@@ -240,8 +237,11 @@ export function buildStandInScenePrompt(
       ? ` The ${analysis.primarySubject.species || "animal"} is the ONLY living figure in the scene — no faces or figures hidden in trees, bark, or background. Its face is large in the frame, clearly visible, and well-lit. Classical portrait composition with generous headroom: the entire head fully inside the frame with clear space above it — nothing cropped by the top edge.`
       : " Waist-up framing. The subject's face is large in the frame, clearly visible, unobstructed, and well-lit. Classical portrait composition with generous headroom: the entire head, including hair and any headwear, fully inside the frame with clear space above it — nothing cropped by the top edge.";
 
-  if (usesNaturalPetComposition(analysis.subjectType, styleVariantSlug)) {
+  const petComposition = petCompositionForStyle(analysis.subjectType, styleVariantSlug);
+  if (petComposition === "natural") {
     suffix += " Keep the animal in a natural pose with bare neck and shoulders and visible fur. Omit collars, bows, ruffs, clothing, and jewelry.";
+  } else if (petComposition === "baroque") {
+    suffix += ` ${BAROQUE_PET_LIGHTING}`;
   }
 
   // Noble/royal portrait templates carry a strong prior toward idealised young
@@ -983,13 +983,13 @@ export async function generatePortrait(
     stage: "likeness",
     label: STAGE_LABELS.likeness,
   });
-  const naturalPetComposition = usesNaturalPetComposition(analysis.subjectType, styleVariantSlug);
+  const petComposition = petCompositionForStyle(analysis.subjectType, styleVariantSlug);
   let swap = await swapFaceIntoScene({
     photoUrl: portrait.sourceImageUrl,
     sceneUrl,
     subjectKind,
     subjectAge: analysis.primarySubject.ageBracket,
-    naturalPetComposition,
+    petComposition,
   });
 
   if (!swap.success || !swap.imageUrl) {
@@ -1038,7 +1038,7 @@ export async function generatePortrait(
       sceneUrl,
       subjectKind,
       subjectAge: analysis.primarySubject.ageBracket,
-      naturalPetComposition,
+      petComposition,
     });
     swapAttempts = attempt;
     if (!retry.success || !retry.imageUrl) {
