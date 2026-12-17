@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: style.title,
       description: style.description,
       url,
-      images: [{ url: petArtworkUrl(petExamples[0], style), alt: `Orange tabby in ${style.name}` }],
+      images: [{ url: new URL(petArtworkUrl(petExamples[0], style), APP_URL).href, alt: `Orange tabby in ${style.name}` }],
     },
     twitter: { card: "summary_large_image" },
   };
@@ -38,7 +38,7 @@ export default async function PetStylePage({ params }: PageProps) {
   const style = findStyle((await params).style);
   if (!style) notFound();
   const price = formatUsd((await getPrice(DIGITAL_SKU)).unitAmount);
-  const alternative = petStyles.find((item) => item.slug !== style.slug);
+  const alternatives = petStyles.filter((item) => item.slug !== style.slug);
 
   return (
     <>
@@ -93,13 +93,13 @@ export default async function PetStylePage({ params }: PageProps) {
           </div>
         </section>
 
-        {alternative && (
-          <p className="mt-8">
-            <Link href={petStylePath(alternative)} className="text-sm font-semibold underline underline-offset-4">
+        <nav aria-label="Related portrait styles" className="mt-8 flex flex-wrap gap-5">
+          {alternatives.map((alternative) => (
+            <Link key={alternative.slug} href={petStylePath(alternative)} className="text-sm font-semibold underline underline-offset-4">
               See the same pets in {alternative.name}
             </Link>
-          </p>
-        )}
+          ))}
+        </nav>
       </main>
       <SiteFooter />
     </>
