@@ -1,4 +1,5 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
 import { LEGAL_LINKS } from "@/lib/legal";
 
 const isPublicRoute = createRouteMatcher([
@@ -78,6 +79,17 @@ const isPublicRoute = createRouteMatcher([
 ]);
 
 export default clerkMiddleware(async (auth, request) => {
+  if (request.nextUrl.pathname === "/download") {
+    const response = NextResponse.next();
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set(
+      "Content-Security-Policy",
+      "script-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: https://images.imagecrafter.app https://*.r2.dev; form-action 'self' https://*.r2.cloudflarestorage.com; frame-ancestors 'none'; base-uri 'self'",
+    );
+    return response;
+  }
+
   if (isPublicRoute(request)) return;
 
   // auth.protect() rewrites to 404 by default, which is right for an API route

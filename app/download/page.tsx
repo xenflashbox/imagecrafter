@@ -18,6 +18,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Download your portrait — ImageCrafter",
+  referrer: "no-referrer",
   robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
 };
 
@@ -88,6 +89,7 @@ export default async function DownloadPage({
   const order = await prisma.order.findUnique({
     where: { id: validation.orderId },
     select: {
+      type: true,
       status: true,
       downloadCount: true,
       maxDownloads: true,
@@ -102,7 +104,7 @@ export default async function DownloadPage({
     },
   });
 
-  if (!order) {
+  if (!order || order.type !== "digital") {
     return <Problem title="Order not found" body={SUPPORT} />;
   }
 
@@ -171,12 +173,15 @@ export default async function DownloadPage({
           </div>
         )}
 
-        <a
-          href={`/api/orders/download?token=${encodeURIComponent(token)}&confirm=1`}
-          className="inline-flex items-center gap-2 rounded-sm bg-ink px-6 py-3 text-sm font-medium text-canvas transition-opacity hover:opacity-85"
-        >
-          <Download className="size-4" /> Download full resolution
-        </a>
+        <form method="post" action="/api/orders/download">
+          <input type="hidden" name="token" value={token} />
+          <button
+            type="submit"
+            className="inline-flex items-center gap-2 rounded-sm bg-ink px-6 py-3 text-sm font-medium text-canvas transition-opacity hover:opacity-85"
+          >
+            <Download className="size-4" /> Download full resolution
+          </button>
+        </form>
 
         <p className="mt-5 text-xs leading-relaxed text-ink-faint">
           {remaining} of {order.maxDownloads} downloads remaining

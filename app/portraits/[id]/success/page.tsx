@@ -27,7 +27,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { auth } from "@clerk/nextjs/server";
-import { buildDownloadUrl } from "@/lib/services/download-token";
+import { buildDownloadPageUrl } from "@/lib/services/download-token";
 import { CreditPackCards } from "@/components/credit-pack-cards";
 import { getPackCatalog, getPrice, DIGITAL_SKU } from "@/lib/services/pricing";
 import { SiteHeader, SiteFooter } from "@/components/site-chrome";
@@ -137,7 +137,7 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
     downloadsRemaining = (order.maxDownloads || 5) - (order.downloadCount || 0);
     downloadExpired = order.downloadExpiresAt ? new Date() > order.downloadExpiresAt : false;
     if (downloadsRemaining > 0 && !downloadExpired) {
-      downloadUrl = buildDownloadUrl(orderId, BASE_URL);
+      downloadUrl = buildDownloadPageUrl(orderId, BASE_URL);
     }
   }
 
