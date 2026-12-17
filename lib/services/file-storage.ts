@@ -8,6 +8,7 @@
 
 import { r2Client, isR2Available } from "@/lib/r2";
 import {
+  S3Client,
   PutObjectCommand,
   HeadObjectCommand,
   GetObjectCommand,
@@ -15,9 +16,22 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { randomUUID } from "crypto";
+import { isPortraitHiResKey, portraitStorageReference, resolvePortraitStorageReference } from "./portrait-storage-reference";
 
 const BUCKET_NAME = process.env.R2_BUCKET || "imagecrafter-prod";
 const PUBLIC_URL = process.env.R2_PUBLIC_URL || "";
+
+const PRIVATE_BUCKET = process.env.R2_HIRES_BUCKET;
+const PRIVATE_ACCESS_KEY = process.env.R2_HIRES_ACCESS_KEY_ID;
+const PRIVATE_SECRET_KEY = process.env.R2_HIRES_SECRET_ACCESS_KEY;
+const privateR2Client = PRIVATE_BUCKET && PRIVATE_BUCKET !== BUCKET_NAME &&
+  PRIVATE_ACCESS_KEY && PRIVATE_SECRET_KEY && process.env.R2_ENDPOINT
+  ? new S3Client({
+      region: "auto",
+      endpoint: process.env.R2_ENDPOINT,
+      credentials: { accessKeyId: PRIVATE_ACCESS_KEY, secretAccessKey: PRIVATE_SECRET_KEY },
+    })
+  : null;
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 // Photos reach R2 by a presigned PUT straight from the browser, so Vercel's
@@ -253,28 +267,49 @@ export async function uploadPortraitPreview(
   }
 }
 
-/** Sign the stored portrait object, including legacy deterministic filenames. */
-export async function signPortraitDownload(storedUrl: string, portraitId: string) {
-  if (!r2Client || !PUBLIC_URL) return null;
+function resolveHiResObject(reference: string, portraitId: string) {
+  const object = resolvePortraitStorageReference(reference, {
+    publicUrl: PUBLIC_URL,
+    publicBucket: BUCKET_NAME,
+    privateBucket: PRIVATE_BUCKET,
+  });
+  if (!object || !isPortraitHiResKey(object.key, portraitId)) return null;
 
-  const origin = PUBLIC_URL.replace(/\/$/, "");
-  const prefix = `${origin}/portraits/hires/${portraitId}-v`;
-  if (!storedUrl.startsWith(prefix) ||
-      !/^\d+(?:-[a-f0-9-]{36})?-hires\.png$/.test(storedUrl.slice(prefix.length))) {
-    return null;
-  }
+  const client = object.private ? privateR2Client : r2Client;
+  if (!client) return null;
+  return { client, Bucket: object.bucket, Key: object.key };
+}
 
-  const key = storedUrl.slice(origin.length + 1);
-  const object = await inspectStoredObject(key);
-  if (!object.exists) return null;
+export async function readPortraitHiRes(reference: string, portraitId: string) {
+  const object = resolveHiResObject(reference, portraitId);
+  if (!object) return null;
+  const { client, ...params } = object;
+  const result = await client.send(new GetObjectCommand(params));
+  return result.Body ? Buffer.from(await result.Body.transformToByteArray()) : null;
+}
 
-  return getSignedUrl(r2Client, new GetObjectCommand({
-    Bucket: BUCKET_NAME,
-    Key: key,
+export async function signPortraitDownload(reference: string, portraitId: string) {
+  const object = resolveHiResObject(reference, portraitId);
+  if (!object) return null;
+  const { client, ...params } = object;
+
+  await client.send(new HeadObjectCommand(params));
+  return getSignedUrl(client, new GetObjectCommand({
+    ...params,
     ResponseContentType: "image/png",
     ResponseContentDisposition: 'attachment; filename="imagecrafter-portrait.png"',
     ResponseCacheControl: "private, no-store",
   }), { expiresIn: 90 });
+}
+
+export async function signPrintAsset(reference: string, portraitId: string) {
+  const object = resolveHiResObject(reference, portraitId);
+  if (!object) return null;
+  const { client, ...params } = object;
+
+  await client.send(new HeadObjectCommand(params));
+  // Providers can fetch asynchronously, so use the R2 maximum for a paid print.
+  return getSignedUrl(client, new GetObjectCommand(params), { expiresIn: 7 * 86400 });
 }
 
 /**
@@ -286,8 +321,10 @@ export async function uploadPortraitHiRes(
   portraitId: string,
   version: number = 1
 ): Promise<UploadPortraitResult> {
-  if (!isR2Available() || !r2Client) {
-    return { success: false, error: "Storage is not configured" };
+  const bucket = PRIVATE_BUCKET || BUCKET_NAME;
+  const client = PRIVATE_BUCKET ? privateR2Client : r2Client;
+  if (!client || (!PRIVATE_BUCKET && !PUBLIC_URL)) {
+    return { success: false, error: "Hi-res storage is not configured" };
   }
 
   // Include version in filename for consistency with preview
@@ -295,7 +332,7 @@ export async function uploadPortraitHiRes(
 
   try {
     const command = new PutObjectCommand({
-      Bucket: BUCKET_NAME,
+      Bucket: bucket,
       Key: key,
       Body: buffer,
       ContentType: "image/png",
@@ -303,11 +340,11 @@ export async function uploadPortraitHiRes(
       Metadata: { portraitId, type: "hires" },
     });
 
-    await r2Client.send(command);
+    await client.send(command);
 
     return {
       success: true,
-      url: `${PUBLIC_URL}/${key}`,
+      url: PRIVATE_BUCKET ? portraitStorageReference(bucket, key) : `${PUBLIC_URL}/${key}`,
       key,
     };
   } catch (error) {
