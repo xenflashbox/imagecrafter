@@ -10,9 +10,9 @@ import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import type { PlanTier, SubscriptionStatus } from "@prisma/client";
+import { deliverPackReceipt } from "@/lib/services/pack-receipt";
 import { deliverDigitalOrder, queueDigitalDelivery } from "@/lib/services/digital-delivery";
 import {
-  sendPackPurchaseEmail,
   sendPrintPurchaseEmail,
 } from "@/lib/services/email-notification";
 import { recordPrintSubmissionBlock, SANDBOX_PRINT_HOLD, submitPaidPrint } from "@/lib/services/submit-paid-print";
@@ -396,41 +396,17 @@ async function handlePackCheckoutCompleted(
     packSku,
     credits,
     stripeSessionId: session.id,
+    receiptPackName: packName,
   });
 
   if (result.refunded) return;
 
-  if (result.granted) {
-    console.log(
-      `[stripe-webhook] Granted ${credits} credits (${packSku}) to user ${userId} for session ${session.id}`
-    );
-  }
+  await deliverPackReceipt(session).catch(() => {
+    console.error("[pack-receipt] Could not process queued delivery", { stripeSessionId: session.id });
+  });
 
   const amountCents = session.amount_total ?? pack?.unitAmount ?? 0;
   const email = session.customer_details?.email || null;
-
-  // Sent on the replay path too. The only way we reach this with the grant
-  // already recorded is a previous attempt that failed AFTER writing the
-  // ledger row — most likely here. A duplicate confirmation is a far smaller
-  // problem than a customer who paid and heard nothing.
-  if (email) {
-    await sendPostPaymentEmail(`Pack checkout ${session.id} (${packSku})`, () =>
-      sendPackPurchaseEmail({
-        to: email,
-        name: session.customer_details?.name || undefined,
-        packName,
-        credits,
-        amount: amountCents,
-        currency: (session.currency || "usd").toUpperCase(),
-      })
-    );
-  } else {
-    // The credits ARE granted, so this must not throw and unwind the webhook —
-    // but a paid customer with no confirmation has to be visible in the logs.
-    console.error(
-      `[stripe-webhook] Pack checkout ${session.id} (${packSku}) has no customer email — credits granted, confirmation NOT sent`
-    );
-  }
 
   if (email) {
     await captureBuyer({

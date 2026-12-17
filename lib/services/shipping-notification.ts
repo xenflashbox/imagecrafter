@@ -82,7 +82,6 @@ export async function deliverShippingNotification(orderId: string, send = sendSh
 }
 
 export async function findShippingNotificationCandidates() {
-  const leaseStart = new Date(Date.now() - LEASE_MS);
   return prisma.$queryRaw<Array<{ id: string }>>`
     SELECT o.id FROM imagecrafter."ic_Order" AS o
     WHERE o.type = 'print' AND o.status IN ('shipped', 'delivered')
@@ -94,7 +93,7 @@ export async function findShippingNotificationCandidates() {
       AND NOT EXISTS (
         SELECT 1 FROM imagecrafter."ic_AnalyticsEvent" e
         WHERE e."orderId" = o.id AND (
-          e."eventName" = ${SENT} OR (e."eventName" = ${ATTEMPTED} AND e."createdAt" > ${leaseStart})
+          e."eventName" = ${SENT} OR (e."eventName" = ${ATTEMPTED} AND e."createdAt" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - (${LEASE_MS} * INTERVAL '1 millisecond'))
         )
       )
       AND (

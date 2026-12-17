@@ -1,4 +1,5 @@
 import { closePortraitCheckout, PortraitCheckoutActiveError } from "./portrait-checkout-close";
+import { queuePackReceipt } from "./pack-receipt";
 import { queueDigitalDelivery } from "./digital-delivery";
 /**
  * Portrait credit packs — append-only ledger over ic_CreditLedger.
@@ -31,6 +32,7 @@ export async function grantPackCredits(params: {
   packSku: string;
   credits: number;
   stripeSessionId: string;
+  receiptPackName?: string;
 }): Promise<{ granted: boolean; alreadyGranted: boolean; refunded?: boolean }> {
   const { userId, packSku, credits, stripeSessionId } = params;
   if (!Number.isInteger(credits) || credits <= 0 || credits > 2147483647) {
@@ -48,6 +50,7 @@ export async function grantPackCredits(params: {
     await tx.creditLedger.create({
       data: { userId, delta: credits, reason: "pack_grant", stripeSessionId, packSku },
     });
+    if (params.receiptPackName) await queuePackReceipt(tx, stripeSessionId, params.receiptPackName);
     return { granted: true, alreadyGranted: false };
   });
 }

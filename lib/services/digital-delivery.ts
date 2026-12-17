@@ -81,12 +81,11 @@ export async function deliverDigitalOrder(orderId: string) {
 }
 
 export async function findDigitalDeliveryCandidates() {
-  const leaseStart = new Date(Date.now() - LEASE_MS);
   return prisma.$queryRaw<Array<{ id: string }>>`
     SELECT o.id FROM imagecrafter."ic_Order" AS o
     JOIN imagecrafter."ic_Portrait" AS p ON p.id = o."portraitId"
     WHERE o.type = 'digital' AND o.status IN ('paid', 'fulfilled')
-      AND o."downloadExpiresAt" > CURRENT_TIMESTAMP
+      AND o."downloadExpiresAt" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
       AND o."downloadCount" < o."maxDownloads" AND p."hiResImageUrl" IS NOT NULL
       AND EXISTS (
         SELECT 1 FROM imagecrafter."ic_AnalyticsEvent" e
@@ -95,7 +94,7 @@ export async function findDigitalDeliveryCandidates() {
       AND NOT EXISTS (
         SELECT 1 FROM imagecrafter."ic_AnalyticsEvent" e
         WHERE e."orderId" = o.id AND (
-          e."eventName" = ${SENT} OR (e."eventName" = ${ATTEMPTED} AND e."createdAt" > ${leaseStart})
+          e."eventName" = ${SENT} OR (e."eventName" = ${ATTEMPTED} AND e."createdAt" > (CURRENT_TIMESTAMP AT TIME ZONE 'UTC') - (${LEASE_MS} * INTERVAL '1 millisecond'))
         )
       )
       AND (
