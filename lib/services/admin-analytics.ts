@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { paidCheckoutReceipts, portraitStyleActivity } from "./portrait-funnel-metrics";
+import { isStorefrontVerification, paidCheckoutReceipts, portraitStyleActivity } from "./portrait-funnel-metrics";
 import { galleryEligibility } from "@/lib/services/public-gallery";
 
 export type AnalyticsRange = "24h" | "7d" | "30d";
@@ -69,6 +69,7 @@ function loadEvents(start: Date) {
       path: true,
       referrer: true,
       utmSource: true,
+      utmCampaign: true,
       placement: true,
       fbclid: true,
       ttclid: true,
@@ -85,7 +86,7 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
   const generatedAt = new Date();
   const start = new Date(generatedAt.getTime() - RANGE_HOURS[range] * 60 * 60 * 1000);
 
-  const [events, portraits, users, orders, stripeEvents, galleryTotal, galleryAdded, votes] =
+  const [recordedEvents, portraits, users, orders, stripeEvents, galleryTotal, galleryAdded, votes] =
     await Promise.all([
       loadEvents(start),
       prisma.portrait.findMany({
@@ -122,6 +123,7 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
       prisma.galleryVote.count({ where: { createdAt: { gte: start } } }),
     ]);
 
+  const events = recordedEvents.filter((event) => !isStorefrontVerification(event));
   const firstTouch = new Map<string, EventRow>();
   for (const event of events) {
     const key = visitorKey(event);
@@ -226,7 +228,7 @@ export async function getAdminAnalytics(range: AnalyticsRange) {
       previewsCreated: successfulPortraits.length,
       previewsSeen: distinct(
         events
-          .filter((event) => event.eventName === "generation_succeeded")
+          .filter((event) => event.eventName === "preview_viewed")
           .map((event) => event.portraitId),
       ),
       checkoutStarts,
