@@ -171,7 +171,10 @@ export default async function PetPortraitsPage() {
           <div className="mt-6 grid gap-8 md:grid-cols-2 xl:grid-cols-3">
             {styles.map((style) => (
               <article key={style.variant} className="border border-rim bg-canvas p-4 sm:p-6">
-                <h3 className="font-display text-3xl">{style.name}</h3>
+                <h3 className="font-display text-3xl">
+                  <Link href={petStylePath(style)} className="underline-offset-4 hover:underline">{style.name}</Link>
+                </h3>
+                <p className="mt-1 text-sm font-medium">{style.character}</p>
                 <p className="mt-2 max-w-md text-sm leading-6 text-ink-muted">{style.description}</p>
                 <div className="mt-5 grid grid-cols-2 gap-3">
                   {examples.map((subject) => (

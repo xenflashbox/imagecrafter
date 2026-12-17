@@ -7,7 +7,7 @@
  * Conversion paths:
  *   A — Guest Portrait: /portraits/create (no auth)
  *   B — Credit packs: /api/packs/checkout (sign-in enforced there)
- *   C — Style pack gallery from real DB data
+ *   C — Curated pet styles and portrait gift paths
  *
  * SEO: full Open Graph, Twitter Card, JSON-LD.
  */
@@ -26,7 +26,6 @@ import {
   ArrowRight,
   Zap,
   Palette,
-  PenLine,
   ShoppingBag,
   Rss,
 } from "lucide-react";
@@ -41,7 +40,7 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://imagecrafter.app";
 export const metadata: Metadata = {
   title: { absolute: "ImageCrafter | Custom Pet Portraits from Your Photo" },
   description:
-    "Turn your photo — or your pet's — into a portrait that actually looks like them. Royal portraits, fine art, 70s disco. No account needed. Pay only if you love it.",
+    "See the same dog and cat in oil, watercolor, and Baroque. Create a free watermarked preview of your own pet from one photo.",
   openGraph: {
     title: "Your dog, painted like royalty.",
     description:
@@ -130,64 +129,10 @@ async function getStylePacks() {
     where: { isActive: true },
     orderBy: { sortOrder: "asc" },
     select: {
-      id: true,
       slug: true,
       name: true,
-      tagline: true,
-      thumbnailUrl: true,
-      category: true,
-      variants: {
-        where: { isActive: true },
-        orderBy: { sortOrder: "asc" },
-        take: 1,
-        select: { sampleImageUrl: true, name: true },
-      },
     },
   });
-}
-
-// =============================================================================
-// COMPONENTS
-// =============================================================================
-
-/** Stands in for the example image on the write-your-own style. */
-function PromptTile() {
-  return (
-    <div className="flex h-full flex-col justify-center gap-3 bg-accent-soft p-5">
-      <div className="flex items-center gap-2 text-accent">
-        <PenLine className="size-4" />
-        <span className="text-xs font-medium uppercase tracking-wide">
-          You write it
-        </span>
-      </div>
-      <div className="rounded-xl border border-accent-rim bg-canvas p-3">
-        <p className="font-display text-sm italic leading-relaxed text-ink">
-          &ldquo;My tabby as a Renaissance duke, asleep on a velvet
-          cushion.&rdquo;
-        </p>
-      </div>
-      <p className="text-xs leading-relaxed text-ink-subtle">
-        Any scene you can describe. No template to pick from.
-      </p>
-    </div>
-  );
-}
-
-function CategoryBadge({ category }: { category: string }) {
-  const labels: Record<string, string> = {
-    classic: "Classic",
-    masterpiece: "Art Masterpiece",
-    "time-travel": "Time Travel",
-    fantasy: "Fantasy",
-    "pop-culture": "Pop Culture",
-    "fine-art": "Fine Art",
-    custom: "Custom Scene",
-  };
-  return (
-    <span className="text-xs px-2 py-0.5 rounded-full bg-surface text-ink-subtle border border-rim">
-      {labels[category] || category}
-    </span>
-  );
 }
 
 // =============================================================================
@@ -198,9 +143,8 @@ export default async function LandingPage() {
   const { userId } = await auth();
   const isSignedIn = Boolean(userId);
 
-  // No catch-and-render-empty: the gallery IS the homepage. A dead DB must
-  // surface as an error, never as a homepage with a silently missing
-  // gallery (fail-open audit, fix directive P1#3).
+  // No catch-and-render-empty: style pack navigation depends on live pack data. A dead DB must
+  // surface as an error (fail-open audit, fix directive P1#3).
   const stylePacks = await getStylePacks();
   const [packs, digital] = await Promise.all([getPackCatalog(), getPrice(DIGITAL_SKU)]);
 
@@ -268,7 +212,7 @@ export default async function LandingPage() {
               </h1>
 
               <p className="text-base md:text-lg text-ink-muted max-w-xl mx-auto mb-5 leading-relaxed">
-                One photo. A portrait full of personality. Preview it free,
+                Painted from a single photograph. Preview it free,
                 then keep the watermark-free digital artwork for {formatUsd(digital.unitAmount)}.
               </p>
 
@@ -418,85 +362,22 @@ export default async function LandingPage() {
           </div>
         </section>
 
-        {/* ================================================================
-            PATH C — STYLE PACK GALLERY (active packs)
-        ================================================================ */}
-        <section id="styles" className="py-24 px-6 border-t border-rim">
-          <div className="max-w-6xl mx-auto">
-            <div className="text-center mb-14">
-              <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-accent-soft border border-accent-rim text-accent text-sm mb-4">
-                <Palette className="w-3.5 h-3.5" />
-                {stylePacks.length} Style Packs
-              </div>
-              <h2 className="font-display text-4xl md:text-5xl font-light mb-4">
-                Every Style Imaginable
-              </h2>
-              <p className="text-ink-subtle max-w-xl mx-auto">
-                From oil painting masters to fantasy realms — upload your photo and see yourself
-                transformed in any artistic style.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap justify-center gap-5">
-              {stylePacks.map((pack) => {
-                const hero =
-                  pack.variants.find((v) => v.sampleImageUrl?.trim())?.sampleImageUrl ||
-                  pack.thumbnailUrl?.trim();
-                return (
-                <Link
-                  key={pack.id}
-                  href={`/portraits/create?pack=${pack.slug}`}
-                  className="group w-full sm:w-64 rounded-2xl border border-rim bg-surface overflow-hidden hover:border-accent-rim transition-all"
-                >
-                  {/* Thumbnail */}
-                  <div className="aspect-[3/4] relative overflow-hidden bg-surface-raised">
-                    {hero ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={hero}
-                        alt={pack.name}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                    ) : (
-                      /* A style with no example is the write-your-own one — it
-                         cannot have a single sample without contradicting the
-                         offer. An empty frame reads as a broken image, so show
-                         the prompt box the customer will actually type into. */
-                      <PromptTile />
-                    )}
-                  </div>
-
-                  {/* Info */}
-                  <div className="p-4">
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <h3 className="font-medium text-sm group-hover:text-accent transition-colors">
-                        {pack.name}
-                      </h3>
-                      <CategoryBadge category={pack.category} />
-                    </div>
-                    <p className="text-xs text-ink-subtle line-clamp-2 leading-relaxed">
-                      {pack.tagline}
-                    </p>
-                    <div className="mt-3 flex items-center gap-1 text-xs text-accent font-medium opacity-0 group-hover:opacity-100 transition-opacity">
-                      Create with this style <ArrowRight className="w-3 h-3" />
-                    </div>
-                  </div>
-                </Link>
-                );
-              })}
-            </div>
-
-            <div className="text-center mt-10">
-              <Link
-                href="/portraits/create"
-                className="inline-flex items-center gap-2 px-8 py-4 rounded-2xl bg-accent text-canvas hover:opacity-90 transition-all font-semibold"
-              >
-                <Camera className="w-5 h-5" />
-                Start Your Portrait — Free Preview
+        <section id="styles" aria-labelledby="portrait-occasion-heading" className="border-t border-rim bg-surface px-6 py-12 sm:py-16">
+          <div className="mx-auto max-w-6xl">
+            <h2 id="portrait-occasion-heading" className="font-display text-3xl font-light sm:text-4xl">A pet portrait for the occasion</h2>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <Link href="/memorial" className="block border border-rim bg-canvas p-5 hover:border-accent-rim">
+                <h3 className="flex items-center justify-between gap-3 font-display text-2xl">
+                  Pet memorial portraits <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-ink-muted">Choose a favorite photo and explore quiet oil or light watercolor examples.</p>
               </Link>
-              <p className="text-ink-faint text-sm mt-3">
-                No account required · Pay only if you love it
-              </p>
+              <Link href="/portrait-gifts" className="block border border-rim bg-canvas p-5 hover:border-accent-rim">
+                <h3 className="flex items-center justify-between gap-3 font-display text-2xl">
+                  Personalized portrait gifts <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-ink-muted">Create a gift from one photo of a pet or a person.</p>
+              </Link>
             </div>
           </div>
         </section>
