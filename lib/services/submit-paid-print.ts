@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { logAnalyticsEvent } from "./analytics";
+import { signPrintAsset } from "./file-storage";
 import { createPrintFulfillmentOrder } from "./print-fulfillment";
 
 const retryableStatus = [
@@ -18,6 +19,12 @@ export async function recordPrintSubmissionBlock(
 }
 
 export async function submitPaidPrint(params: Parameters<typeof createPrintFulfillmentOrder>[0]) {
+  const assetUrl = await signPrintAsset(params.hiResImageUrl, params.portraitId).catch(() => null);
+  if (!assetUrl) {
+    await recordPrintSubmissionBlock(params.orderId, "submission_blocked_pending_upscale");
+    throw new Error("Print artwork could not be prepared for the supplier");
+  }
+
   const claim = await prisma.order.updateMany({
     where: { id: params.orderId, type: "print", status: "paid", fulfillmentOrderId: null, OR: retryableStatus },
     data: { fulfillmentStatus: "submission_in_progress" },
@@ -26,7 +33,7 @@ export async function submitPaidPrint(params: Parameters<typeof createPrintFulfi
   if (!claim.count) return null;
 
   try {
-    const result = await createPrintFulfillmentOrder(params);
+    const result = await createPrintFulfillmentOrder({ ...params, hiResImageUrl: assetUrl });
     await prisma.$transaction([
       prisma.order.update({
         where: { id: params.orderId },

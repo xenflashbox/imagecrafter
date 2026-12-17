@@ -32,7 +32,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { prepareHiResImage } from "./watermark";
-import { uploadPortraitHiRes } from "./file-storage";
+import { readPortraitHiRes, uploadPortraitHiRes } from "./file-storage";
 import { upscalePortraitBuffer } from "./replicate-portrait";
 
 export interface UpscaleFulfillmentResult {
@@ -44,24 +44,9 @@ export interface UpscaleFulfillmentResult {
   error?: string;
 }
 
-/** Pull the stored hi-res SOURCE back into a buffer for upscaling. */
-async function fetchHiResSource(url: string): Promise<Buffer | null> {
-  try {
-    const res = await fetch(url, { headers: { "user-agent": "ImageCrafter/1.0" } });
-    if (!res.ok) {
-      console.error(`[Fulfillment] Hi-res source fetch failed (HTTP ${res.status}): ${url}`);
-      return null;
-    }
-    return Buffer.from(await res.arrayBuffer());
-  } catch (error) {
-    console.error("[Fulfillment] Hi-res source fetch threw:", error);
-    return null;
-  }
-}
-
 /** Keep the hi-res version suffix consistent with the stored source key. */
 function versionFromHiResUrl(url: string): number {
-  const m = url.match(/-v(\d+)-hires/);
+  const m = url.match(/-v(\d+)(?:-[a-f0-9-]{36})?-hires\.png$/);
   return m ? parseInt(m[1], 10) : 1;
 }
 
@@ -131,7 +116,7 @@ export async function ensurePortraitUpscaled(
   const sourceUrl = portrait.hiResImageUrl;
   const version = versionFromHiResUrl(sourceUrl);
 
-  const sourceBuffer = await fetchHiResSource(sourceUrl);
+  const sourceBuffer = await readPortraitHiRes(sourceUrl, portraitId).catch(() => null);
   if (!sourceBuffer) {
     return {
       success: false,
