@@ -15,7 +15,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import { submitPaidPrint } from "@/lib/services/submit-paid-print";
+import { SANDBOX_PRINT_HOLD, submitPaidPrint } from "@/lib/services/submit-paid-print";
 import { ensurePortraitUpscaled } from "@/lib/services/portrait-fulfillment";
 
 export async function POST(request: NextRequest) {
@@ -48,6 +48,8 @@ export async function POST(request: NextRequest) {
       printFrame: true,
       printFormat: true,
       fulfillmentOrderId: true,
+      fulfillmentStatus: true,
+      stripeSessionId: true,
       email: true,
       shippingName: true,
       shippingLine1: true,
@@ -73,6 +75,10 @@ export async function POST(request: NextRequest) {
 
   if (order.type !== "print") {
     return NextResponse.json({ success: false, error: "Not a print order" }, { status: 422 });
+  }
+
+  if (order.fulfillmentStatus === SANDBOX_PRINT_HOLD || order.stripeSessionId?.startsWith("cs_test_")) {
+    return NextResponse.json({ success: false, error: "Test payments cannot submit print orders" }, { status: 409 });
   }
 
   if (order.status !== "paid" && order.status !== "fulfilled") {

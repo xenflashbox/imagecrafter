@@ -14,6 +14,7 @@ test("distinguishes order and fulfillment milestones without treating shipped pr
   assert.equal(print("fulfilled", "Cancelled").title, "Print fulfillment needs attention");
   assert.equal(print("fulfilled", "gelato:printed").title, "Print in production");
   assert.equal(print("paid").title, "Payment confirmed");
+  assert.equal(print("paid", "submission_blocked_test_payment").title, "Test payment confirmed");
   assert.equal(customerOrderStatus({ type: "digital", status: "shipped", fulfillmentStatus: null }).paid, false);
 });
 
