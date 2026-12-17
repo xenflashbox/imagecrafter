@@ -2,7 +2,7 @@
  * Print Fulfillment Service
  *
  * Gelato is the primary print-on-demand provider. Prodigi remains as the hot
- * fallback for legacy SKUs and temporary Gelato failures.
+ * fallback for unsupported SKUs and confirmed Gelato rejections.
  *
  * Reference: https://www.prodigi.com/print-api/docs/reference/
  *
@@ -251,6 +251,8 @@ async function prodigiRequest<T>(
   return JSON.parse(text) as T;
 }
 
+class GelatoOrderRejected extends Error {}
+
 async function gelatoRequest<T>(
   method: "GET" | "POST",
   path: string,
@@ -268,14 +270,15 @@ async function gelatoRequest<T>(
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  const text = await res.text();
   if (!res.ok) {
-    throw new Error(
-      `Gelato API error ${res.status} for ${method} ${path}: ${text}`
-    );
+    const message = `Gelato API returned HTTP ${res.status} for ${method} ${path}`;
+    if ([400, 401, 403, 422].includes(res.status)) {
+      throw new GelatoOrderRejected(message);
+    }
+    throw new Error(message);
   }
 
-  return JSON.parse(text) as T;
+  return res.json() as Promise<T>;
 }
 
 // =============================================================================
@@ -337,12 +340,12 @@ async function createGelatoOrder(
   }
   const productUid = resolveGelatoProductUid(product, params.frame);
   if (!productUid) {
-    throw new Error(
+    throw new GelatoOrderRejected(
       `No Gelato productUid for ${product.sku} frame=${params.frame || product.defaultFrame || "none"}`
     );
   }
   if (!params.recipient.email) {
-    throw new Error("Gelato print orders require a recipient email");
+    throw new GelatoOrderRejected("Gelato print orders require a recipient email");
   }
 
   const { firstName, lastName } = splitName(params.recipient.name);
@@ -412,7 +415,7 @@ export async function createPrintFulfillmentOrder(
     try {
       return await createGelatoOrder(params);
     } catch (gelatoError) {
-      if (!GELATO_FALLBACK_TO_PRODIGI) {
+      if (!GELATO_FALLBACK_TO_PRODIGI || !(gelatoError instanceof GelatoOrderRejected)) {
         throw gelatoError;
       }
       console.error(
