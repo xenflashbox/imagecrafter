@@ -13,7 +13,7 @@ import { MobileNav, type NavLink } from "@/components/mobile-nav";
 import { LEGAL_LINKS } from "@/lib/legal";
 
 const NAV_LINKS: NavLink[] = [
-  { href: "/#styles", label: "Styles" },
+  { href: "/pet-portraits#pet-styles", label: "Pet Styles" },
   { href: "/#results", label: "Results" },
   { href: "/gallery", label: "Gallery" },
   { href: "/memorial", label: "Memorial" },
@@ -83,8 +83,8 @@ export function SiteFooter() {
           <span>© {new Date().getFullYear()} · Powered by Xenco Labs</span>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-5">
-          <Link href="/#styles" className="hover:text-ink-muted transition-colors">
-            Styles
+          <Link href="/pet-portraits#pet-styles" className="hover:text-ink-muted transition-colors">
+            Pet Styles
           </Link>
           <Link href="/gallery" className="hover:text-ink-muted transition-colors">
             Gallery

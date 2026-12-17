@@ -47,26 +47,28 @@ export const metadata: Metadata = {
 };
 
 const GALLERY = "https://images.imagecrafter.app/gallery/v4";
+const examples = [
+  { slug: "d-cat-orange", name: "Orange tabby" },
+  { slug: "d-dog-corgi", name: "Corgi" },
+] as const;
 const styles = [
   {
     name: "Oil on Canvas",
     pack: "fine-art",
     variant: "oil-painting",
-    subject: "Orange tabby",
-    description: "Warm light, visible brushwork, and a quiet background that keeps the focus on their face.",
-    artwork: `${GALLERY}/after/d-cat-orange--oil-painting.jpg`,
-    original: `${GALLERY}/before/d-cat-orange.jpg`,
+    description: "Soft light, visible brushwork, and a quiet background. A close-up keeps the expression and coat markings in view.",
   },
   {
     name: "Baroque Royalty",
     pack: "royal-gallery",
     variant: "baroque",
-    subject: "Corgi",
-    description: "Deep shadows, rich fabrics, and a little royal drama. A playful choice for a gift.",
-    artwork: `${GALLERY}/after/d-dog-corgi--baroque.jpg`,
-    original: `${GALLERY}/before/d-dog-corgi.jpg`,
+    description: "Dramatic shadows, rich fabric, and a formal pose. Choose a clear photo where you can see both eyes and the shape of the ears.",
   },
 ] as const;
+
+function artworkUrl(subject: (typeof examples)[number], style: (typeof styles)[number]) {
+  return `${GALLERY}/after/${subject.slug}--${style.variant}.jpg`;
+}
 
 function Cta({
   children = "Create a free preview",
@@ -147,7 +149,7 @@ export default async function PetPortraitsPage() {
 
           <figure className="relative mx-auto w-full max-w-lg bg-surface p-3 pb-10 sm:p-5 sm:pb-12">
             <Image
-              src={styles[0].artwork}
+              src={artworkUrl(examples[0], styles[0])}
               alt="Orange tabby rendered in warm, painterly oils"
               width={896}
               height={1152}
@@ -157,7 +159,7 @@ export default async function PetPortraitsPage() {
             />
             <div className="absolute bottom-5 left-4 w-28 border border-rim bg-canvas p-1.5 shadow-lg sm:left-0 sm:w-36">
               <Image
-                src={styles[0].original}
+                src={`${GALLERY}/before/${examples[0].slug}.jpg`}
                 alt="Original photo of the same orange tabby"
                 width={400}
                 height={400}
@@ -174,34 +176,42 @@ export default async function PetPortraitsPage() {
       <section id="pet-styles" aria-labelledby="pet-styles-heading" className="scroll-mt-20 border-y border-rim bg-surface px-5 py-14 sm:px-8 lg:py-20">
         <div className="mx-auto max-w-6xl">
           <h2 id="pet-styles-heading" className="font-display text-4xl font-light sm:text-5xl">Find their style</h2>
-          <p className="mt-3 max-w-lg text-ink-muted">Choose a look and preview it with your own pet’s photo. These are real ImageCrafter examples.</p>
-          <div className="mt-8 grid gap-10 sm:grid-cols-2 lg:gap-16">
+          <p className="mt-3 max-w-lg text-ink-muted">Compare two styles on the same dog and cat. Each portrait is a real ImageCrafter example.</p>
+          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+            {examples.map((subject) => (
+              <figure key={subject.slug} className="flex items-center gap-2">
+                <Image
+                  src={`${GALLERY}/before/${subject.slug}.jpg`}
+                  alt={`Original photo of the ${subject.name.toLowerCase()}`}
+                  width={56}
+                  height={56}
+                  className="size-14 border border-rim object-cover"
+                />
+                <figcaption className="text-sm text-ink-muted">{subject.name} · Original photo</figcaption>
+              </figure>
+            ))}
+          </div>
+          <div className="mt-6 grid gap-8 lg:grid-cols-2">
             {styles.map((style) => (
-              <article key={style.variant}>
-                <figure>
-                  <Image
-                    src={style.artwork}
-                    alt={`${style.subject} portrait in ${style.name}`}
-                    width={896}
-                    height={1152}
-                    sizes="(min-width: 1024px) 44vw, (min-width: 640px) 46vw, 90vw"
-                    className="aspect-[4/5] w-full border border-rim object-cover"
-                  />
-                  <figcaption className="mt-4 flex items-center gap-3">
-                    <Image
-                      src={style.original}
-                      alt={`Original photo of the ${style.subject.toLowerCase()}`}
-                      width={72}
-                      height={72}
-                      sizes="72px"
-                      className="size-12 border border-rim object-cover"
-                    />
-                    <span className="text-xs text-ink-muted">Original reference photo</span>
-                  </figcaption>
-                </figure>
-                <h3 className="mt-4 font-display text-3xl">{style.name}</h3>
+              <article key={style.variant} className="border border-rim bg-canvas p-4 sm:p-6">
+                <h3 className="font-display text-3xl">{style.name}</h3>
                 <p className="mt-2 max-w-md text-sm leading-6 text-ink-muted">{style.description}</p>
-                <Cta style={style} location="style_card" className="mt-4">Try {style.name}</Cta>
+                <div className="mt-5 grid grid-cols-2 gap-3">
+                  {examples.map((subject) => (
+                    <figure key={subject.slug}>
+                      <Image
+                        src={artworkUrl(subject, style)}
+                        alt={`${subject.name} portrait in ${style.name}`}
+                        width={896}
+                        height={1152}
+                        sizes="(min-width: 1024px) 24vw, 46vw"
+                        className="aspect-[4/5] w-full border border-rim object-cover"
+                      />
+                      <figcaption className="mt-2 text-xs text-ink-muted">{subject.name}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+                <Cta style={style} location="style_card" className="mt-5">Preview {style.name}</Cta>
               </article>
             ))}
           </div>
@@ -213,7 +223,7 @@ export default async function PetPortraitsPage() {
           <div>
             <h2 id="pet-order-heading" className="font-display text-4xl font-light sm:text-5xl">See it before you buy</h2>
             <p className="mt-4 max-w-sm leading-7 text-ink-muted">
-              Upload a clear photo of one pet. Choose a style and see your finished preview. If it feels right, keep the digital portrait.
+              Upload a clear photo of one pet and give us a few minutes to create your preview. If it feels right, keep the digital portrait.
             </p>
             <p className="mt-6 font-display text-5xl">{price}</p>
             <p className="mt-2 text-sm text-ink-muted">One-time payment. Watermark-free download by email.</p>
