@@ -1475,15 +1475,13 @@ function CreatePortraitContent() {
               )}
             </PrimaryButton>
             <p className="text-center text-xs leading-relaxed text-ink-subtle">
-              You see the finished painting before you pay anything — about a
-              minute from now. No account needed.
+              See the finished painting before you pay. No account needed.
             </p>
             {/* The gallery licence has to be visible where the photo is handed
                 over, not only in the terms, or it is not a fair bargain. */}
             <p className="text-center text-xs leading-relaxed text-ink-faint">
-              Unpaid pet previews may be shown in our public gallery with the
-              uploaded pet photo and generated portrait. Buying the portrait
-              makes it private. See our{" "}
+              Unpaid pet previews may be shown in the public gallery. Buying the
+              portrait makes it private. See our{" "}
               <Link href="/terms" className="underline underline-offset-2 hover:text-ink-muted">
                 terms
               </Link>{" "}

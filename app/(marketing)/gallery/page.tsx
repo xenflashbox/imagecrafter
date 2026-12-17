@@ -15,12 +15,12 @@ const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://imagecrafter.app";
 export const metadata: Metadata = {
   title: { absolute: "Pet Portrait Gallery | ImageCrafter" },
   description:
-    "Real unpaid pet previews made on ImageCrafter. See the uploaded pet photo beside the generated portrait, then make your own free preview.",
+    "Browse watermarked pet portraits created on ImageCrafter, then make your own free preview.",
   alternates: { canonical: `${APP_URL}/gallery` },
   openGraph: {
-    title: "Real pet portrait before-and-afters",
+    title: "Real pet portraits from ImageCrafter",
     description:
-      "Browse real free pet previews from ImageCrafter: original pet photos beside the finished AI portrait.",
+      "Explore finished pet portraits made on ImageCrafter and try a style with your own photo.",
     url: `${APP_URL}/gallery`,
     type: "website",
     siteName: "ImageCrafter",
@@ -58,14 +58,13 @@ export default async function PublicGalleryPage() {
             Real pet previews
           </p>
           <h1 className="mt-6 max-w-3xl font-display text-4xl font-light leading-[1.02] text-ink sm:text-6xl sm:leading-[0.95] lg:text-7xl">
-            Before photos, finished portraits.
+            Finished pet portraits.
           </h1>
         </div>
         <div className="min-w-0 max-w-xl lg:pb-2">
           <p className="text-lg leading-8 text-ink-muted">
-            These are unpaid pet previews created on ImageCrafter. The original
-            upload sits beside the watermarked result so you can judge the
-            transformation before making your own.
+            Browse watermarked pet portraits made on ImageCrafter. See original and
+            finished examples in the pet style collection.
           </p>
           <div className="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center">
             <Link
@@ -79,7 +78,7 @@ export default async function PublicGalleryPage() {
               href="/pet-portraits"
               className="inline-flex items-center justify-center gap-2 rounded-sm border border-rim px-6 py-3 text-sm font-semibold text-ink transition-colors hover:border-rim-strong hover:bg-surface"
             >
-              Pet portrait offer
+              Browse pet styles
             </Link>
             <GalleryShareButton />
           </div>
