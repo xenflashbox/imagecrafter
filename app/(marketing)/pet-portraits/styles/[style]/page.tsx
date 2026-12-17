@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { CampaignLink } from "@/components/campaign-link";
+import { BAROQUE_ARTICLE, PET_STYLE_COMPARISON_ARTICLE } from "@/lib/editorial-portrait-links";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 import { petArtworkUrl, petExamples, petSourceUrl, petStylePath, petStylePreviewPath, petStyles } from "@/lib/pet-portrait-styles";
 import { DIGITAL_SKU, formatUsd, getPrice } from "@/lib/services/pricing";
@@ -99,6 +100,12 @@ export default async function PetStylePage({ params }: PageProps) {
               See the same pets in {alternative.name}
             </Link>
           ))}
+          <Link
+            href={`/blog/${style.slug === "baroque" ? BAROQUE_ARTICLE : PET_STYLE_COMPARISON_ARTICLE}`}
+            className="text-sm font-semibold underline underline-offset-4"
+          >
+            {style.slug === "baroque" ? "Read about Baroque pet portraits" : "Read the dog portrait style guide"}
+          </Link>
         </nav>
       </main>
       <SiteFooter />
