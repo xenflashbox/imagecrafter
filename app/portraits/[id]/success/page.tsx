@@ -22,11 +22,13 @@ import {
   Download,
   Printer,
   RefreshCw,
+  CircleAlert,
   Ticket,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { auth } from "@clerk/nextjs/server";
+import { customerOrderStatus, customerTrackingUrl } from "@/lib/services/customer-order-status";
 import { buildDownloadPageUrl } from "@/lib/services/download-token";
 import { CreditPackCards } from "@/components/credit-pack-cards";
 import { getPackCatalog, getPrice, DIGITAL_SKU } from "@/lib/services/pricing";
@@ -35,8 +37,9 @@ import { portraitReturnAccess } from "@/lib/services/portrait-return";
 import { PortraitViewEvent } from "@/components/portrait-analytics-events";
 
 export const metadata: Metadata = {
-  title: "Order Confirmed — ImageCrafter Portrait Studio",
-  description: "Your portrait purchase is confirmed.",
+  title: "Portrait order — ImageCrafter",
+  description: "View the status of your ImageCrafter portrait order.",
+  referrer: "no-referrer",
   robots: { index: false, follow: false },
 };
 
@@ -93,6 +96,7 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
           userId: true,
           sessionId: true,
           previewImageUrl: true,
+          hiResImageUrl: true,
           stylePackSlug: true,
           styleVariantSlug: true,
         },
@@ -115,11 +119,15 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
     notFound();
   }
 
-  const [packs, digital] = await Promise.all([getPackCatalog(), getPrice(DIGITAL_SKU)]);
-
-  const isPaid = order.status === "paid" || order.status === "fulfilled";
+  const purchase = customerOrderStatus(order);
+  const isPaid = purchase.paid;
+  const showPacks = isPaid && !purchase.needsHelp;
+  const packOffer = showPacks
+    ? await Promise.all([getPackCatalog(), getPrice(DIGITAL_SKU)]).catch(() => null)
+    : null;
   const isDigital = order.type === "digital";
   const isPrint = order.type === "print";
+  const trackingUrl = customerTrackingUrl(order.trackingUrl);
 
   const stylePackLabel = (order.portrait?.stylePackSlug || "Portrait").replace(/-/g, " ");
   const styleVariantLabel = (order.portrait?.styleVariantSlug || "").replace(/-/g, " ");
@@ -134,10 +142,10 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
   let downloadExpired = false;
 
   if (isDigital && isPaid) {
-    downloadsRemaining = (order.maxDownloads || 5) - (order.downloadCount || 0);
+    downloadsRemaining = Math.max(0, order.maxDownloads - order.downloadCount);
     downloadExpired = order.downloadExpiresAt ? new Date() > order.downloadExpiresAt : false;
-    if (downloadsRemaining > 0 && !downloadExpired) {
-      downloadUrl = buildDownloadPageUrl(orderId, BASE_URL);
+    if (downloadsRemaining > 0 && !downloadExpired && order.portrait.hiResImageUrl) {
+      downloadUrl = buildDownloadPageUrl(orderId, BASE_URL, order.downloadExpiresAt ?? undefined);
     }
   }
 
@@ -163,31 +171,29 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
       <div className="mx-auto w-full max-w-2xl flex-1 px-6 pt-28 pb-16">
         {/* Header */}
         <div className="mb-10 text-center">
-          {isPaid ? (
-            <>
-              <CheckCircle2 className="mx-auto mb-5 size-12 text-positive" />
-              <h1 className="font-display mb-2 text-3xl font-light">Payment confirmed</h1>
-              <p className="text-ink-muted">
-                {isDigital
-                  ? "Your high-resolution portrait is ready to download."
-                  : "Your museum-quality print is on its way to production."}
-              </p>
-            </>
+          {order.status === "pending" ? (
+            <div className="mx-auto mb-6 size-12 animate-spin rounded-full border-4 border-rim border-t-accent" />
+          ) : purchase.needsHelp || !isPaid ? (
+            <CircleAlert className="mx-auto mb-5 size-12 text-warning" aria-hidden="true" />
           ) : (
-            <>
-              <div className="mx-auto mb-6 size-12 animate-spin rounded-full border-4 border-rim border-t-accent" />
-              <h1 className="font-display mb-2 text-3xl font-light">Processing your order…</h1>
-              <p className="text-ink-muted">
-                This usually takes just a moment. Please refresh in a few seconds.
-              </p>
-              <a
-                href={`/portraits/${portraitId}/success?orderId=${orderId}`}
-                className="mt-6 inline-flex items-center gap-2 rounded-xl border border-rim px-6 py-2.5 text-sm font-medium transition-colors hover:border-rim-strong [&_svg]:size-4"
-              >
-                <RefreshCw /> Refresh
-              </a>
-            </>
+            <CheckCircle2 className="mx-auto mb-5 size-12 text-positive" aria-hidden="true" />
           )}
+          <h1 className="font-display mb-2 text-3xl font-light">{purchase.title}</h1>
+          <p className="text-ink-muted">{purchase.detail}</p>
+          {purchase.needsHelp ? (
+            <Link href="/contact" className="mt-4 inline-block font-medium underline">Contact support</Link>
+          ) : order.status === "failed" ? (
+            <Link href={`/portraits/${portraitId}/preview`} className="mt-4 inline-block font-medium underline">
+              Return to preview
+            </Link>
+          ) : order.status === "pending" || (isPrint && isPaid && order.status !== "delivered") ? (
+            <a
+              href={`/portraits/${portraitId}/success?orderId=${orderId}`}
+              className="mt-6 inline-flex items-center gap-2 rounded-xl border border-rim px-6 py-2.5 text-sm font-medium transition-colors hover:border-rim-strong [&_svg]:size-4"
+            >
+              <RefreshCw /> Check status
+            </a>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-6">
@@ -257,11 +263,18 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
                 <Panel>
                   <p className="mb-2 font-semibold text-danger">Download link expired</p>
                   <p className="text-sm text-ink-muted">
-                    Your download link has expired (72-hour limit). Please{" "}
+                    Your download link has expired. Please{" "}
                     <Link href="/contact" className="text-accent underline">
                       contact support
                     </Link>{" "}
                     to request a new link.
+                  </p>
+                </Panel>
+              ) : downloadsRemaining > 0 ? (
+                <Panel>
+                  <p className="mb-2 font-semibold text-warning">Portrait file unavailable</p>
+                  <p className="text-sm text-ink-muted">
+                    Please <Link href="/contact" className="text-accent underline">contact support</Link> for help accessing your file.
                   </p>
                 </Panel>
               ) : (
@@ -282,48 +295,27 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
                 <Printer className="text-accent" /> Print status
               </h2>
 
-              {order.fulfillmentStatus ? (
-                <div className="flex flex-col gap-3 text-sm">
-                  <div className="flex justify-between gap-4">
-                    <span className="text-ink-muted">Fulfillment status</span>
-                    <span className="capitalize">{order.fulfillmentStatus}</span>
-                  </div>
-                  {order.trackingNumber && (
-                    <div className="flex justify-between gap-4">
-                      <span className="text-ink-muted">Tracking</span>
-                      {order.trackingUrl ? (
-                        <a
-                          href={order.trackingUrl}
-                          className="text-accent underline"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {order.trackingNumber}
-                        </a>
-                      ) : (
-                        <span className="font-mono text-xs">{order.trackingNumber}</span>
-                      )}
-                    </div>
+              {order.trackingNumber && ["shipped", "delivered"].includes(order.status) ? (
+                <div className="flex flex-wrap justify-between gap-4 text-sm">
+                  <span className="text-ink-muted">Tracking</span>
+                  {trackingUrl ? (
+                    <a href={trackingUrl} className="text-accent underline" target="_blank" rel="noopener noreferrer">
+                      {order.trackingNumber}
+                    </a>
+                  ) : (
+                    <span className="break-all font-mono text-xs">{order.trackingNumber}</span>
                   )}
                 </div>
               ) : (
-                <div className="flex items-center gap-3 text-sm text-ink-muted">
-                  <div className="size-2 animate-pulse rounded-full bg-warning" />
-                  <span>
-                    In production — you&apos;ll receive a shipping email with tracking when it
-                    dispatches.
-                  </span>
-                </div>
+                <p className="text-sm text-ink-muted">
+                  {purchase.needsHelp ? "Tracking is unavailable while we review your order." : "Tracking is not available yet."}
+                </p>
               )}
-
-              <p className="mt-4 text-xs text-ink-faint">
-                Confirmation sent to {order.email} · Estimated delivery: 5–10 business days
-              </p>
             </Panel>
           )}
 
           {/* Credit pack upsell */}
-          {isPaid && (
+          {packOffer && (
             <Panel>
               <h2 className="mb-1 flex items-center gap-2 text-lg font-semibold [&_svg]:size-5">
                 <Ticket className="text-accent" /> Making more portraits?
@@ -333,9 +325,8 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
                 never expire.
               </p>
               <CreditPackCards
-                packs={packs}
-                singlePriceCents={digital.unitAmount}
-               
+                packs={packOffer[0]}
+                singlePriceCents={packOffer[1].unitAmount}
               />
             </Panel>
           )}
@@ -343,7 +334,7 @@ export default async function PortraitSuccessPage({ params, searchParams }: Prop
           {/* Next steps */}
           <div className="mt-2 flex flex-col gap-4 sm:flex-row">
             <Link
-              href="/portraits/create"
+              href="/portraits/create?new=1"
               className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-rim bg-surface px-6 py-3 font-medium transition-colors hover:border-rim-strong [&_svg]:size-4"
             >
               <Camera /> Create another portrait
