@@ -7,7 +7,7 @@ export function editorialPortraitLink(slug: string) {
     return { href: "/portrait-gifts", label: "Explore portrait gifts" };
   }
 
-  if (/pet-portraits?|dog-portraits?|cat-portraits?|dog-paintings?|cat-paintings?/.test(slug)) {
+  if (/two-pets-in-one-portrait|pet-portraits?|dog-portraits?|cat-portraits?|dog-paintings?|cat-paintings?/.test(slug)) {
     return { href: "/pet-portraits#pet-styles", label: "Browse pet portrait styles" };
   }
 
