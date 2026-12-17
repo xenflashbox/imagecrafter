@@ -9,6 +9,7 @@ export const petStyles = [
   {
     slug: "oil-painting",
     name: "Oil on Canvas",
+    character: "Soft light and visible brushwork",
     pack: "fine-art",
     variant: "oil-painting",
     title: "Custom Oil Painting Pet Portrait",
@@ -20,6 +21,7 @@ export const petStyles = [
   {
     slug: "watercolor",
     name: "Watercolor",
+    character: "Light washes on textured paper",
     pack: "fine-art",
     variant: "watercolor",
     title: "Custom Watercolor Pet Portrait",
@@ -31,6 +33,7 @@ export const petStyles = [
   {
     slug: "baroque",
     name: "Baroque Royalty",
+    character: "Formal costume and dramatic light",
     pack: "royal-gallery",
     variant: "baroque",
     title: "Custom Baroque Royalty Pet Portrait",
