@@ -16,7 +16,7 @@ import {
   sendPackPurchaseEmail,
   sendPrintPurchaseEmail,
 } from "@/lib/services/email-notification";
-import { createPrintFulfillmentOrder } from "@/lib/services/print-fulfillment";
+import { recordPrintSubmissionBlock, submitPaidPrint } from "@/lib/services/submit-paid-print";
 import { ensurePortraitUpscaled } from "@/lib/services/portrait-fulfillment";
 import { grantPackCredits, getCreditBalance } from "@/lib/services/credits";
 import { resolvePackPrice } from "@/lib/services/pricing";
@@ -611,7 +611,11 @@ async function handlePortraitCheckoutCompleted(
       });
     }
 
-    await prisma.order.update({ where: { id: orderId }, data: updateData });
+    const paidOrder = await prisma.order.updateMany({
+      where: { id: orderId, status: { in: ["pending", "paid"] }, fulfillmentOrderId: null },
+      data: updateData,
+    });
+    if (!paidOrder.count) return;
 
     // Mark portrait as purchased
     await prisma.portrait.update({
@@ -619,7 +623,7 @@ async function handlePortraitCheckoutCompleted(
       data: { status: "purchased" },
     });
 
-    // Send print confirmation email (Prodigi fulfillment happens in Phase 4)
+    // Send the payment confirmation before print production starts.
     const shippingDisplayAddress = shippingAddress
       ? [
           shippingAddress.line1,
@@ -670,10 +674,7 @@ async function handlePortraitCheckoutCompleted(
       console.warn(
         `[stripe-webhook] Skipping print fulfillment submission for order ${orderId}: missing shipping address`
       );
-      await prisma.order.update({
-        where: { id: orderId },
-        data: { fulfillmentStatus: "submission_blocked_missing_data" },
-      });
+      await recordPrintSubmissionBlock(orderId, "submission_blocked_missing_data");
     } else {
       const upscaleResult = await ensurePortraitUpscaled(order.portraitId);
       if (!upscaleResult.success || !upscaleResult.upscaled || !upscaleResult.hiResImageUrl) {
@@ -681,13 +682,10 @@ async function handlePortraitCheckoutCompleted(
           `[stripe-webhook] Print order ${orderId}: hi-res upscale did not complete ` +
             `(${upscaleResult.error}); NOT submitting a low-res print. Flag for manual upscale + resubmit.`
         );
-        await prisma.order.update({
-          where: { id: orderId },
-          data: { fulfillmentStatus: "submission_blocked_pending_upscale" },
-        });
+        await recordPrintSubmissionBlock(orderId, "submission_blocked_pending_upscale");
       } else {
         try {
-          const { provider, fulfillmentOrderId, fulfillmentStatus } = await createPrintFulfillmentOrder({
+          await submitPaidPrint({
             orderId,
             portraitId: order.portraitId,
             hiResImageUrl: upscaleResult.hiResImageUrl,
@@ -704,33 +702,11 @@ async function handlePortraitCheckoutCompleted(
               country: shippingAddress!.country!,
             },
           });
-
-          await prisma.order.update({
-            where: { id: orderId },
-            data: {
-              fulfillmentOrderId,
-              fulfillmentProvider: provider,
-              fulfillmentStatus,
-              status: "fulfilled",
-            },
-          });
-
-          console.log(
-            `[stripe-webhook] Print fulfillment order ${fulfillmentOrderId} created via ${provider} for print order ${orderId} (status=${fulfillmentStatus})`
-          );
         } catch (fulfillmentError) {
-          // Don't fail the webhook (payment already settled), but PERSIST the
-          // failure — a log line alone left paid-but-unfulfilled orders
-          // invisible (fail-open audit, fix directive P1#3). Re-submit
-          // manually via /api/print/order.
           console.error(
-            `[stripe-webhook] Print fulfillment submission failed for order ${orderId}:`,
-            fulfillmentError
+            `[stripe-webhook] Print order ${orderId} requires fulfillment reconciliation`,
+            fulfillmentError instanceof Error ? fulfillmentError.name : "UnknownError"
           );
-          await prisma.order.update({
-            where: { id: orderId },
-            data: { fulfillmentStatus: "submission_failed" },
-          });
         }
       }
     }

@@ -9,15 +9,13 @@
  * Normally fulfillment is called automatically from the Stripe webhook.
  * This endpoint exists for operational resilience.
  *
- * Auth: requires Clerk session (subscribers/admins only).
+ * Auth: requires the order owner’s Clerk session.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import {
-  createPrintFulfillmentOrder,
-} from "@/lib/services/print-fulfillment";
+import { submitPaidPrint } from "@/lib/services/submit-paid-print";
 import { ensurePortraitUpscaled } from "@/lib/services/portrait-fulfillment";
 
 export async function POST(request: NextRequest) {
@@ -69,7 +67,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Users can only retry their own orders
-  if (order.userId && order.userId !== userId) {
+  if (order.userId !== userId) {
     return NextResponse.json({ success: false, error: "Not authorized" }, { status: 403 });
   }
 
@@ -113,7 +111,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { provider, fulfillmentOrderId, fulfillmentStatus } = await createPrintFulfillmentOrder({
+  const result = await submitPaidPrint({
     orderId: order.id,
     portraitId: order.portrait.id,
     hiResImageUrl: upscaleResult.hiResImageUrl,
@@ -132,20 +130,12 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  await prisma.order.update({
-    where: { id: order.id },
-    data: {
-      fulfillmentOrderId,
-      fulfillmentProvider: provider,
-      fulfillmentStatus,
-      status: "fulfilled",
-    },
-  });
+  if (!result) {
+    return NextResponse.json(
+      { success: false, error: "Print submission is already in progress or requires reconciliation" },
+      { status: 409 }
+    );
+  }
 
-  return NextResponse.json({
-    success: true,
-    provider,
-    fulfillmentOrderId,
-    fulfillmentStatus,
-  });
+  return NextResponse.json({ success: true, ...result });
 }
