@@ -6,15 +6,17 @@ function object(value: unknown): JsonObject | null {
     : null;
 }
 
-export function findUniqueGelatoOrderId(payload: unknown, orderId: string): string | null {
+export function matchGelatoOrder(payload: unknown, orderId: string) {
   const orders = object(payload)?.orders;
-  // A full page could hide another matching order. Leave it for manual review.
-  if (!Array.isArray(orders) || orders.length >= 100) return null;
+  if (!Array.isArray(orders) || orders.length >= 100) return { kind: "uncertain" } as const;
   const matches = orders.map(object).filter((order) =>
     order?.orderReferenceId === orderId && order.orderType !== "draft",
   );
+  if (!matches.length) return { kind: "absent" } as const;
   const id = matches.length === 1 && matches[0]?.orderType === "order" ? matches[0].id : null;
-  return typeof id === "string" && /^[a-zA-Z0-9-]{1,100}$/.test(id) ? id : null;
+  return typeof id === "string" && /^[a-zA-Z0-9-]{1,100}$/.test(id)
+    ? { kind: "found", id } as const
+    : { kind: "uncertain" } as const;
 }
 
 export function readGelatoOrderStatus(payload: unknown, expected: {

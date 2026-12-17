@@ -1,8 +1,11 @@
 import { prisma } from "@/lib/prisma";
 import { logAnalyticsEvent } from "./analytics";
 import { sendShippingUpdateEmail } from "./email-notification";
-import { findUniqueGelatoOrderId, readGelatoOrderStatus } from "./gelato-order-status";
-import { getGelatoOrder, searchGelatoOrders } from "./print-fulfillment";
+import { matchGelatoOrder, readGelatoOrderStatus } from "./gelato-order-status";
+import { getGelatoOrder, getProdigiOrderStatus, isProdigiSandbox, searchGelatoOrders, searchProdigiOrders } from "./print-fulfillment";
+
+import { matchProdigiOrder } from "./prodigi-order-match";
+import { applyProdigiOrderUpdate } from "./prodigi-order-update";
 
 const BATCH_SIZE = 10;
 const FAILED_STAGES = new Set(["failed", "canceled", "cancelled"]);
@@ -98,14 +101,14 @@ async function reconcileOrder(order: ReconciliationOrder, verified?: NonNullable
   }
 }
 
-async function recoverMissingGelatoReferences() {
+async function recoverMissingPrintReferences() {
   const pending = await prisma.order.findMany({
     where: {
       type: "print",
       status: "paid",
       fulfillmentOrderId: null,
       AND: [
-        { OR: [{ fulfillmentProvider: null }, { fulfillmentProvider: "gelato" }] },
+        { OR: [{ fulfillmentProvider: null }, { fulfillmentProvider: { in: ["gelato", "prodigi"] } }] },
         {
           OR: [
             { fulfillmentStatus: { in: ["submission_failed", "submission_needs_reconciliation"] } },
@@ -128,17 +131,42 @@ async function recoverMissingGelatoReferences() {
   });
 
   if (!pending.length) return { searched: 0, recovered: 0, unresolved: 0 };
-  const matches = await searchGelatoOrders(pending.map((order) => order.id));
+  const gelatoIds = pending.filter((order) => order.fulfillmentProvider !== "prodigi").map((order) => order.id);
+  const prodigiIds = pending.filter((order) => order.fulfillmentProvider !== "gelato").map((order) => order.id);
+  const [gelato, prodigi] = await Promise.allSettled([
+    gelatoIds.length ? searchGelatoOrders(gelatoIds) : undefined,
+    prodigiIds.length ? searchProdigiOrders(prodigiIds) : undefined,
+  ]);
 
   const results = await Promise.allSettled(pending.map(async (order) => {
-    const providerOrderId = findUniqueGelatoOrderId(matches, order.id);
-    if (!providerOrderId) return false;
-    const state = readGelatoOrderStatus(await getGelatoOrder(providerOrderId), {
-      providerOrderId,
-      orderId: order.id,
-      portraitId: order.portraitId,
-    });
-    if (!state) return false;
+    const gelatoMatch = order.fulfillmentProvider === "prodigi" ? { kind: "absent" } as const
+      : matchGelatoOrder(gelato.status === "fulfilled" ? gelato.value : undefined, order.id);
+    const prodigiMatch = order.fulfillmentProvider === "gelato" ? { kind: "absent" } as const
+      : matchProdigiOrder(prodigi.status === "fulfilled" ? prodigi.value : undefined, {
+        orderId: order.id, portraitId: order.portraitId, environment: isProdigiSandbox() ? "sandbox" : "production",
+      });
+
+    let match: { provider: "gelato" | "prodigi"; id: string; failed: boolean; sync: () => Promise<void> };
+    if (gelatoMatch.kind === "found" && prodigiMatch.kind === "absent") {
+      const state = readGelatoOrderStatus(await getGelatoOrder(gelatoMatch.id), {
+        providerOrderId: gelatoMatch.id, orderId: order.id, portraitId: order.portraitId,
+      });
+      if (!state) return false;
+      match = {
+        provider: "gelato", id: gelatoMatch.id, failed: FAILED_STAGES.has(state.stage),
+        sync: () => reconcileOrder({ ...order, fulfillmentOrderId: gelatoMatch.id }, state),
+      };
+    } else if (prodigiMatch.kind === "found" && gelatoMatch.kind === "absent") {
+      match = {
+        provider: "prodigi", id: prodigiMatch.id,
+        failed: ["Cancelled", "Error"].includes(prodigiMatch.stage),
+        sync: () => applyProdigiOrderUpdate(order, prodigiMatch.id, prodigiMatch.stage, prodigiMatch.shipments),
+      };
+    } else {
+      // A missing provider label requires both searches to establish that
+      // exactly one provider accepted the submission.
+      return false;
+    }
 
     // An operator, refund, or another worker may resolve the order while the
     // provider reads are in flight. Only link the unchanged paid order.
@@ -153,19 +181,19 @@ async function recoverMissingGelatoReferences() {
         updatedAt: order.updatedAt,
       },
       data: {
-        fulfillmentProvider: "gelato",
-        fulfillmentOrderId: providerOrderId,
-        status: FAILED_STAGES.has(state.stage) ? "paid" : "fulfilled",
-        fulfillmentStatus: "gelato:recovered",
+        fulfillmentProvider: match.provider,
+        fulfillmentOrderId: match.id,
+        status: match.failed ? "paid" : "fulfilled",
+        fulfillmentStatus: "submission_recovered",
       },
     });
     if (!adopted.count) return false;
     // The existing workflow records tracking and deduplicates notification.
     // If it fails after adoption, the next run can use the stored reference.
     try {
-      await reconcileOrder({ ...order, fulfillmentOrderId: providerOrderId }, state);
+      await match.sync();
     } catch {
-      console.error("[gelato-reconcile] Recovered order awaits status sync");
+      console.error("[print-reconcile] Recovered order awaits status sync");
     }
     return true;
   }));
@@ -185,7 +213,39 @@ async function recoverMissingGelatoReferences() {
       data: { updatedAt: new Date() },
     });
   }
-  return { searched: pending.length, recovered: pending.length - unresolved.length, unresolved: unresolved.length };
+  return {
+    searched: pending.length,
+    recovered: pending.length - unresolved.length,
+    unresolved: unresolved.length,
+    providerSearchUnavailable: [gelato.status === "rejected" ? "gelato" : null,
+      prodigi.status === "rejected" ? "prodigi" : null].filter(Boolean),
+  };
+}
+
+async function syncRecoveredProdigiOrders() {
+  const orders = await prisma.order.findMany({
+    where: {
+      type: "print", fulfillmentProvider: "prodigi", fulfillmentOrderId: { not: null },
+      fulfillmentStatus: "submission_recovered",
+      status: { in: ["paid", "fulfilled"] },
+    },
+    orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+    take: BATCH_SIZE,
+    select: { id: true, portraitId: true, email: true, name: true, fulfillmentOrderId: true },
+  });
+  const results = await Promise.allSettled(orders.map(async (order) => {
+    if (!order.fulfillmentOrderId) return;
+    const response = await getProdigiOrderStatus(order.fulfillmentOrderId);
+    const match = matchProdigiOrder({ outcome: "Ok", hasMore: false, orders: [response] }, {
+      orderId: order.id, portraitId: order.portraitId,
+      environment: isProdigiSandbox() ? "sandbox" : "production",
+    });
+    if (match.kind !== "found" || match.id !== order.fulfillmentOrderId) {
+      throw new Error("Prodigi order reference did not match");
+    }
+    await applyProdigiOrderUpdate(order, match.id, match.stage, match.shipments);
+  }));
+  return { checked: orders.length, failed: results.filter((result) => result.status === "rejected").length };
 }
 
 export async function reconcileGelatoOrders() {
@@ -228,10 +288,11 @@ export async function reconcileGelatoOrders() {
     return true;
   }).length;
 
-  const referenceRecovery = await recoverMissingGelatoReferences().catch(() => {
-    console.error("[gelato-reconcile] Missing reference search unavailable");
+  const prodigiSync = await syncRecoveredProdigiOrders();
+  const referenceRecovery = await recoverMissingPrintReferences().catch(() => {
+    console.error("[print-reconcile] Missing reference search unavailable");
     return { unavailable: true };
   });
 
-  return { checked: orders.length, failed, referenceRecovery };
+  return { checked: orders.length, failed, referenceRecovery, prodigiSync };
 }
