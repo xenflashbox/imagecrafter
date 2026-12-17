@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readGelatoOrderStatus } from "../lib/services/gelato-order-status";
+import { findUniqueGelatoOrderId, readGelatoOrderStatus } from "../lib/services/gelato-order-status";
 
 const expected = { orderId: "ic-order-1", providerOrderId: "gelato-order-1" };
 const shipped = {
@@ -73,4 +73,19 @@ test("reads package tracking from the order lookup shipment and retains delivery
     trackingUrl: "https://example.com/track/USPS-123",
     carrier: "USPS Ground Advantage",
   });
+});
+
+test("recovers one exact Gelato production order reference and ignores drafts", () => {
+  const other = { ...shipped, id: "other", orderReferenceId: "different" };
+  const draft = { ...shipped, id: "draft", orderType: "draft" };
+  assert.equal(findUniqueGelatoOrderId({ orders: [other, draft, shipped] }, expected.orderId), expected.providerOrderId);
+  assert.equal(findUniqueGelatoOrderId({ orders: [other, draft] }, expected.orderId), null);
+  assert.equal(findUniqueGelatoOrderId({ orders: [shipped, { ...shipped, id: "split" }] }, expected.orderId), null);
+  assert.equal(findUniqueGelatoOrderId({ orders: [shipped, ...Array(99).fill(other)] }, expected.orderId), null);
+  assert.equal(readGelatoOrderStatus({ ...shipped, customerReferenceId: "another-portrait" }, {
+    ...expected, portraitId: "ours",
+  }), null);
+  assert.equal(readGelatoOrderStatus({ ...shipped, customerReferenceId: "ours" }, {
+    ...expected, portraitId: "ours",
+  })?.stage, "shipped");
 });

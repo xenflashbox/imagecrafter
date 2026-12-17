@@ -6,15 +6,28 @@ function object(value: unknown): JsonObject | null {
     : null;
 }
 
+export function findUniqueGelatoOrderId(payload: unknown, orderId: string): string | null {
+  const orders = object(payload)?.orders;
+  // A full page could hide another matching order. Leave it for manual review.
+  if (!Array.isArray(orders) || orders.length >= 100) return null;
+  const matches = orders.map(object).filter((order) =>
+    order?.orderReferenceId === orderId && order.orderType !== "draft",
+  );
+  const id = matches.length === 1 && matches[0]?.orderType === "order" ? matches[0].id : null;
+  return typeof id === "string" && /^[a-zA-Z0-9-]{1,100}$/.test(id) ? id : null;
+}
+
 export function readGelatoOrderStatus(payload: unknown, expected: {
   providerOrderId: string;
   orderId: string;
+  portraitId?: string;
 }) {
   const order = object(payload);
   if (
     !order ||
     order.id !== expected.providerOrderId ||
     order.orderReferenceId !== expected.orderId ||
+    (expected.portraitId !== undefined && order.customerReferenceId !== expected.portraitId) ||
     order.orderType !== "order" ||
     typeof order.fulfillmentStatus !== "string" ||
     !/^[a-z][a-z_]{0,39}$/.test(order.fulfillmentStatus)
