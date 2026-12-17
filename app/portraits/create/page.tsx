@@ -932,7 +932,7 @@ function CreatePortraitContent() {
     const legacyId = sessionStorage.getItem(PORTRAIT_ID_KEY);
     const savedPortraitId =
       searchParams.get("portraitId") ||
-      (requestedPack ? null : localStorage.getItem(PORTRAIT_ID_KEY) || legacyId);
+      (requestedPack || searchParams.get("new") === "1" ? null : localStorage.getItem(PORTRAIT_ID_KEY) || legacyId);
     // Older clients stored unscoped image URLs. A copied return link could
     // show a different portrait's cached preview when the server denied it.
     for (const key of [PREVIEW_URL_KEY, SOURCE_URL_KEY]) {
