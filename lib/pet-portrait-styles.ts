@@ -56,6 +56,9 @@ export function petStylePreviewPath(style: PetStyle) {
 }
 
 export function petArtworkUrl(subject: PetExample, style: PetStyle) {
+  if (style.variant === "oil-painting" && subject.slug === "d-cat-orange") {
+    return "/marketing/pet-portraits/oil-painting/d-cat-orange.webp";
+  }
   if (style.variant === "watercolor") return `/marketing/pet-portraits/watercolor/${subject.slug}.webp`;
   return `${GALLERY}/after/${subject.slug}--${style.variant}.jpg`;
 }
