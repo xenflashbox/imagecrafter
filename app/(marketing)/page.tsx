@@ -303,11 +303,11 @@ export default async function LandingPage() {
                   <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
                 </Link>
                 <Link
-                  href="#styles"
-                  className="hidden sm:flex items-center gap-2 px-4 py-3 text-sm underline underline-offset-4"
+                  href="/pet-portraits#pet-styles"
+                  className="flex items-center gap-2 px-4 py-3 text-sm underline underline-offset-4"
                 >
                   <Palette className="w-5 h-5 text-ink-subtle" />
-                  See All {stylePacks.length} Styles
+                  Browse pet styles
                 </Link>
               </div>
 

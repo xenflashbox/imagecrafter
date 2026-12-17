@@ -2,17 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Check,
-  Clock3,
-  Download,
-  Eye,
-  LockKeyhole,
-  ShieldCheck,
-  Sparkles,
-  Upload,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { CampaignLink } from "@/components/campaign-link";
 import { SiteHeader, Wordmark } from "@/components/site-chrome";
 import { LEGAL_LINKS } from "@/lib/legal";
@@ -55,111 +45,56 @@ export const metadata: Metadata = {
   },
 };
 
-const flashImages = {
-  renaissanceBefore: "/marketing/flash/renaissance-before.jpg",
-  renaissance: "/marketing/flash/renaissance-general.png",
-  americanaBefore: "/marketing/flash/americana-before.jpeg",
-  americana: "/marketing/flash/americana.png",
-};
+const GALLERY = "https://images.imagecrafter.app/gallery/v4";
+const styles = [
+  {
+    name: "Oil on Canvas",
+    pack: "fine-art",
+    variant: "oil-painting",
+    subject: "Orange tabby",
+    description: "Warm light, visible brushwork, and a quiet background that keeps the focus on their face.",
+    artwork: `${GALLERY}/after/d-cat-orange--oil-painting.jpg`,
+    original: `${GALLERY}/before/d-cat-orange.jpg`,
+  },
+  {
+    name: "Baroque Royalty",
+    pack: "royal-gallery",
+    variant: "baroque",
+    subject: "Corgi",
+    description: "Deep shadows, rich fabrics, and a little royal drama. A playful choice for a gift.",
+    artwork: `${GALLERY}/after/d-dog-corgi--baroque.jpg`,
+    original: `${GALLERY}/before/d-dog-corgi.jpg`,
+  },
+] as const;
 
 function Cta({
   children = "Create a free preview",
   className = "",
   location,
+  style,
 }: {
   children?: ReactNode;
   className?: string;
   location: string;
+  style?: (typeof styles)[number];
 }) {
+  const href = style
+    ? `${CREATE_PATH}?${new URLSearchParams({ pack: style.pack, variant: style.variant })}`
+    : CREATE_PATH;
+
   return (
     <CampaignLink
-      href={CREATE_PATH}
+      href={href}
       eventName="landing_cta_clicked"
-      eventMetadata={{ page: "pet-portraits", location }}
+      eventMetadata={{
+        page: "pet-portraits",
+        location,
+        ...(style && { pack: style.pack, variant: style.variant }),
+      }}
       className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-lg bg-ink px-5 py-3 text-sm font-semibold text-canvas transition hover:bg-ink-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${className}`}
     >
-      {children} <ArrowRight className="size-4" />
+      {children} <ArrowRight className="size-4" aria-hidden="true" />
     </CampaignLink>
-  );
-}
-
-function ProofImage({
-  src,
-  alt,
-  label,
-  priority = false,
-  shape = "portrait",
-}: {
-  src: string;
-  alt: string;
-  label: string;
-  priority?: boolean;
-  shape?: "portrait" | "landscape";
-}) {
-  return (
-    <figure className="relative overflow-hidden rounded-lg border border-rim bg-surface">
-      <Image
-        src={src}
-        alt={alt}
-        width={768}
-        height={1024}
-        priority={priority}
-        className={`${shape === "landscape" ? "aspect-[4/3]" : "aspect-[3/4]"} h-full w-full object-cover`}
-        sizes="(min-width: 1024px) 28vw, 90vw"
-      />
-      <figcaption className="absolute left-3 top-3 rounded-md bg-canvas/90 px-2.5 py-1 text-[11px] font-semibold uppercase text-ink shadow-sm">
-        {label}
-      </figcaption>
-    </figure>
-  );
-}
-
-function ResultPair({
-  before,
-  after,
-  title,
-  beforeAlt,
-  afterAlt,
-  priority = false,
-}: {
-  before: string;
-  after: string;
-  title: string;
-  beforeAlt: string;
-  afterAlt: string;
-  priority?: boolean;
-}) {
-  return (
-    <div className="grid gap-3">
-      <ProofImage
-        src={before}
-        alt={beforeAlt}
-        label="Original photo"
-        shape="landscape"
-        priority={priority}
-      />
-      <ProofImage src={after} alt={afterAlt} label={title} priority={priority} />
-    </div>
-  );
-}
-
-function Step({
-  icon,
-  title,
-  body,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  body: string;
-}) {
-  return (
-    <div className="border-t border-rim pt-5">
-      <div className="mb-3 flex size-10 items-center justify-center rounded-lg bg-accent-soft text-accent">
-        {icon}
-      </div>
-      <h3 className="font-display text-2xl text-ink">{title}</h3>
-      <p className="mt-2 text-sm leading-6 text-ink-muted">{body}</p>
-    </div>
   );
 }
 
@@ -188,243 +123,126 @@ export default async function PetPortraitsPage() {
   const price = formatUsd(digital.unitAmount);
 
   return (
-    <main className="min-h-screen bg-canvas text-ink">
-      <SiteHeader
-        links={false}
-        cta={
-          <Cta location="header" className="hidden min-h-10 px-4 py-2 sm:inline-flex">
-            Create a free preview
-          </Cta>
-        }
-      />
+    <main className="min-h-screen bg-canvas pb-20 text-ink md:pb-0">
+      <SiteHeader links={false} cta={<Cta location="header" className="hidden sm:inline-flex" />} />
 
-      <section className="px-4 pb-14 pt-24 sm:px-6 lg:pb-20">
-        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.88fr_1.12fr] lg:items-center">
+      <section className="px-5 pb-14 pt-24 sm:px-8 lg:pb-20 lg:pt-28">
+        <div className="mx-auto grid max-w-6xl items-center gap-10 lg:grid-cols-[0.92fr_1.08fr]">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">
-              Pet portraits from one photo
-            </p>
-            <h1 className="mt-5 max-w-3xl font-display text-5xl font-light leading-[0.95] text-ink sm:text-6xl lg:text-7xl">
-              A portrait for the face you know by heart.
+            <h1 className="max-w-xl font-display text-5xl font-light leading-[0.98] sm:text-6xl lg:text-7xl">
+              Custom pet portraits, painted from a single photograph.
             </h1>
-            <p className="mt-6 max-w-xl text-base leading-7 text-ink-muted sm:text-lg">
-              Turn one photo of your dog or cat into a stylized portrait. See a
-              free, watermarked preview before you pay. No account needed.
+            <p className="mt-5 max-w-md text-base leading-7 text-ink-muted sm:text-lg">
+              Turn one photo of your dog or cat into a portrait. See the free watermarked preview before you decide.
             </p>
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Cta location="hero" className="w-full sm:w-auto" />
-              <p className="text-sm text-ink-faint">
-                Pay only if you love it. 4K download from {price}, delivered by
-                email.
-              </p>
+            <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <Cta location="hero" />
+              <Link href="#pet-styles" className="text-sm font-semibold underline underline-offset-4">
+                Browse styles
+              </Link>
             </div>
-            <div className="mt-8 grid max-w-xl grid-cols-1 gap-3 text-sm text-ink-muted sm:grid-cols-3">
-              {[
-                "Free preview first",
-                "No account needed",
-                "Secure Stripe checkout",
-              ].map((item) => (
-                <div key={item} className="flex items-center gap-2">
-                  <Check className="size-4 text-accent" />
-                  <span>{item}</span>
-                </div>
-              ))}
-            </div>
+            <p className="mt-4 text-sm text-ink-muted">{price} for the digital portrait · No account needed to preview</p>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <ResultPair
-              before={flashImages.renaissanceBefore}
-              after={flashImages.renaissance}
-              title="Renaissance General"
-              beforeAlt="Original couch photo of Flash with his tongue out"
-              afterAlt="Flash transformed into a decorated Renaissance general portrait"
+          <figure className="relative mx-auto w-full max-w-lg bg-surface p-3 pb-10 sm:p-5 sm:pb-12">
+            <Image
+              src={styles[0].artwork}
+              alt="Orange tabby rendered in warm, painterly oils"
+              width={896}
+              height={1152}
               priority
+              sizes="(min-width: 1024px) 46vw, (min-width: 640px) 512px, 90vw"
+              className="aspect-[4/5] w-full object-cover"
             />
-            <ResultPair
-              before={flashImages.americanaBefore}
-              after={flashImages.americana}
-              title="Americana"
-              beforeAlt="Original couch photo of Flash beside a window"
-              afterAlt="Flash transformed into an Americana farm portrait"
-              priority
-            />
-          </div>
+            <div className="absolute bottom-5 left-4 w-28 border border-rim bg-canvas p-1.5 shadow-lg sm:left-0 sm:w-36">
+              <Image
+                src={styles[0].original}
+                alt="Original photo of the same orange tabby"
+                width={400}
+                height={400}
+                sizes="144px"
+                className="aspect-square w-full object-cover"
+              />
+              <span className="mt-1 block text-center text-xs text-ink-muted">Original photo</span>
+            </div>
+            <figcaption className="absolute bottom-3 right-4 text-sm text-ink-muted">Oil on Canvas</figcaption>
+          </figure>
         </div>
       </section>
 
-      <section className="border-y border-rim bg-surface px-4 py-12 sm:px-6">
-        <div className="mx-auto grid max-w-6xl gap-8 md:grid-cols-3">
-          <Step
-            icon={<Upload className="size-5" />}
-            title="Upload one photo."
-            body="Choose a clear photo of one pet, with their face visible. A phone snapshot is fine."
-          />
-          <Step
-            icon={<Sparkles className="size-5" />}
-            title="Choose a style."
-            body="Try Americana, Renaissance General, Fine Art, Baroque, or another gallery style."
-          />
-          <Step
-            icon={<Eye className="size-5" />}
-            title="Preview before you pay."
-            body="See your free, watermarked preview in about a minute. If you love it, pay once for the 4K download."
-          />
-        </div>
-        <div className="mx-auto mt-8 max-w-6xl">
-          <Cta location="steps" />
-        </div>
-      </section>
-
-      <section className="px-4 py-16 sm:px-6 lg:py-20">
+      <section id="pet-styles" aria-labelledby="pet-styles-heading" className="scroll-mt-20 border-y border-rim bg-surface px-5 py-14 sm:px-8 lg:py-20">
         <div className="mx-auto max-w-6xl">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent">
-              Real ImageCrafter output
-            </p>
-            <h2 className="mt-3 font-display text-4xl font-light sm:text-5xl">
-              Flash went from couch photo to gallery wall.
-            </h2>
-            <p className="mt-4 text-sm leading-6 text-ink-muted">
-              These examples came from real Flash uploads and real ImageCrafter
-              outputs. Results depend on the photo you use, which is why you see
-              the preview before deciding whether to buy.
-            </p>
-          </div>
-
-          <div className="mt-9 grid gap-5 md:grid-cols-2">
-            <ResultPair
-              before={flashImages.americanaBefore}
-              after={flashImages.americana}
-              title="Americana"
-              beforeAlt="Original couch and window photo of Flash before portrait generation"
-              afterAlt="Americana portrait result for Flash"
-            />
-            <ResultPair
-              before={flashImages.renaissanceBefore}
-              after={flashImages.renaissance}
-              title="Renaissance General"
-              beforeAlt="Original couch photo of Flash before portrait generation"
-              afterAlt="Renaissance General portrait result for Flash"
-            />
-          </div>
-        </div>
-      </section>
-
-      <section className="bg-ink px-4 py-16 text-canvas sm:px-6">
-        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-accent-2">
-              You decide after you see it
-            </p>
-            <h2 className="mt-3 font-display text-4xl font-light sm:text-5xl">
-              Free preview first. No account needed. Pay only if you love it.
-            </h2>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2">
-            {[
-              {
-                icon: <Clock3 className="size-5" />,
-                title: "About a minute",
-                body: "Most previews are ready quickly, so the ad click turns into a real decision fast.",
-              },
-              {
-                icon: <Download className="size-5" />,
-                title: "4K download",
-                body: `Buy once for the watermark-free digital file, from ${price}. No subscription.`,
-              },
-              {
-                icon: <LockKeyhole className="size-5" />,
-                title: "Your photo stays yours",
-                body: "Your original photo, name, and email are not published.",
-              },
-              {
-                icon: <ShieldCheck className="size-5" />,
-                title: "Secure checkout",
-                body: "Stripe handles payment. If you do not like the preview, you do not have to buy.",
-              },
-            ].map((item) => (
-              <div key={item.title} className="border-t border-canvas/20 pt-5">
-                <div className="mb-3 text-accent-2">{item.icon}</div>
-                <h3 className="text-lg font-semibold">{item.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-canvas/70">{item.body}</p>
-              </div>
+          <h2 id="pet-styles-heading" className="font-display text-4xl font-light sm:text-5xl">Find their style</h2>
+          <p className="mt-3 max-w-lg text-ink-muted">Choose a look and preview it with your own pet’s photo. These are real ImageCrafter examples.</p>
+          <div className="mt-8 grid gap-10 sm:grid-cols-2 lg:gap-16">
+            {styles.map((style) => (
+              <article key={style.variant}>
+                <figure>
+                  <Image
+                    src={style.artwork}
+                    alt={`${style.subject} portrait in ${style.name}`}
+                    width={896}
+                    height={1152}
+                    sizes="(min-width: 1024px) 44vw, (min-width: 640px) 46vw, 90vw"
+                    className="aspect-[4/5] w-full border border-rim object-cover"
+                  />
+                  <figcaption className="mt-4 flex items-center gap-3">
+                    <Image
+                      src={style.original}
+                      alt={`Original photo of the ${style.subject.toLowerCase()}`}
+                      width={72}
+                      height={72}
+                      sizes="72px"
+                      className="size-12 border border-rim object-cover"
+                    />
+                    <span className="text-xs text-ink-muted">Original reference photo</span>
+                  </figcaption>
+                </figure>
+                <h3 className="mt-4 font-display text-3xl">{style.name}</h3>
+                <p className="mt-2 max-w-md text-sm leading-6 text-ink-muted">{style.description}</p>
+                <Cta style={style} location="style_card" className="mt-4">Try {style.name}</Cta>
+              </article>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="px-4 py-16 sm:px-6 lg:py-20">
-        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.78fr_1.22fr]">
+      <section aria-labelledby="pet-order-heading" className="px-5 py-14 sm:px-8 lg:py-20">
+        <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-[0.88fr_1.12fr]">
           <div>
-            <h2 className="font-display text-4xl font-light sm:text-5xl">
-              One portrait. One payment.
-            </h2>
-            <p className="mt-4 text-sm leading-6 text-ink-muted">
-              You see the preview before deciding whether to pay. If you buy,
-              the watermark-free file is delivered by email.
+            <h2 id="pet-order-heading" className="font-display text-4xl font-light sm:text-5xl">See it before you buy</h2>
+            <p className="mt-4 max-w-sm leading-7 text-ink-muted">
+              Upload a clear photo of one pet. Choose a style and see your finished preview. If it feels right, keep the digital portrait.
             </p>
-            <div className="mt-6 border-y border-rim py-6">
-              <p className="text-sm uppercase tracking-[0.2em] text-ink-faint">
-                Digital portrait
-              </p>
-              <p className="mt-2 font-display text-5xl font-light">{price}</p>
-              <p className="mt-3 text-sm leading-6 text-ink-muted">
-                Free watermarked preview. One 4K download without the
-                watermark. No subscription.
-              </p>
-            </div>
-            <Cta location="pricing" className="mt-6 w-full sm:w-auto" />
+            <p className="mt-6 font-display text-5xl">{price}</p>
+            <p className="mt-2 text-sm text-ink-muted">One-time payment. Watermark-free download by email.</p>
+            <Cta location="pricing" className="mt-5" />
           </div>
 
-          <div className="grid gap-5">
+          <div className="divide-y divide-rim border-y border-rim">
             {[
-              [
-                "Is the preview free?",
-                "Yes. You can see a watermarked preview before paying, and you do not need an account.",
-              ],
-              [
-                "What photo works best?",
-                "One pet, with the face visible and roughly facing the camera. A phone photo is fine.",
-              ],
-              [
-                "What do I receive if I buy?",
-                "A 4K digital download without the watermark, delivered by email.",
-              ],
-              [
-                "Will it look exactly like my pet?",
-                "It is a stylized interpretation of your photo, not a guaranteed exact copy. That is why you can preview it first.",
-              ],
-              [
-                "Are my photos private?",
-                "Unpaid pet previews may appear in our public gallery as before-and-afters. Your name and email are not published. Buying the portrait makes it private.",
-              ],
+              ["What photo works best?", "Choose a clear photo of one dog or cat with their face visible. A phone photo in natural light works well."],
+              ["Is the preview free?", "Yes. You can see a watermarked preview without an account or payment card."],
+              ["What happens to my photo?", "Preview portraits may be selected for the public gallery. Buying the portrait makes it private. Read our privacy policy for details."],
             ].map(([question, answer]) => (
-              <div key={question} className="border-t border-rim pt-5">
-                <h3 className="font-semibold">{question}</h3>
+              <details key={question} className="py-4">
+                <summary className="cursor-pointer font-semibold">{question}</summary>
                 <p className="mt-2 text-sm leading-6 text-ink-muted">{answer}</p>
-              </div>
+                {question === "What happens to my photo?" && (
+                  <Link href="/privacy" className="mt-2 inline-block text-sm underline underline-offset-4">Read the privacy policy</Link>
+                )}
+              </details>
             ))}
+            <p className="py-4 text-sm text-ink-muted">
+              Making a remembrance portrait? <Link href="/memorial" className="font-semibold underline underline-offset-4">Visit memorial portraits</Link>.
+            </p>
           </div>
         </div>
       </section>
 
-      <section className="px-4 pb-20 sm:px-6">
-        <div className="mx-auto max-w-6xl border-t border-rim pt-12">
-          <h2 className="font-display text-4xl font-light sm:text-5xl">
-            Start with one photo.
-          </h2>
-          <p className="mt-4 max-w-xl text-sm leading-6 text-ink-muted">
-            Free preview. No account needed. Pay only if you love it.
-          </p>
-          <Cta location="final" className="mt-7 w-full sm:w-auto" />
-        </div>
-      </section>
-
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-rim bg-canvas/95 p-3 backdrop-blur md:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-rim bg-canvas/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:hidden">
         <Cta location="mobile_sticky" className="w-full" />
       </div>
-
       <LegalFooter />
     </main>
   );
