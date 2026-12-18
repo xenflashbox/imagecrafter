@@ -2,7 +2,9 @@
 
 import Image from "next/image";
 import { useState } from "react";
-import { Check, Share2, ThumbsDown, ThumbsUp } from "lucide-react";
+import { ArrowRight, Check, Share2, ThumbsDown, ThumbsUp } from "lucide-react";
+import { GalleryLink } from "@/components/campaign-link";
+import { petStylePreviewPath, petStyles } from "@/lib/pet-portrait-styles";
 import { trackEvent } from "@/lib/analytics-client";
 
 export type PublicGalleryItem = {
@@ -110,7 +112,10 @@ export function PublicGallery({ initialItems, initialCursor }: { initialItems: P
     <>
       <div className="grid gap-x-5 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((portrait, index) => {
-          const style = [portrait.stylePackSlug, portrait.styleVariantSlug].filter(Boolean).map(titleCase).join(" / ");
+          const preset = petStyles.find((entry) =>
+            entry.pack === portrait.stylePackSlug && entry.variant === portrait.styleVariantSlug
+          );
+          const style = preset?.name ?? [portrait.stylePackSlug, portrait.styleVariantSlug].filter(Boolean).map(titleCase).join(" / ");
           return (
             <article id={`portrait-${portrait.id}`} key={portrait.id} className="group min-w-0 scroll-mt-24 border-t border-rim pt-5">
               <div className="artframe aspect-[4/5] bg-surface">
@@ -127,6 +132,16 @@ export function PublicGallery({ initialItems, initialCursor }: { initialItems: P
                 <p className="text-sm font-medium text-ink">{style || "Pet Portrait"}</p>
                 <p className="shrink-0 text-xs tabular-nums text-ink-faint">{new Date(portrait.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</p>
               </div>
+              {preset && (
+                <GalleryLink
+                  href={petStylePreviewPath(preset)}
+                  eventName="landing_cta_clicked"
+                  eventMetadata={{ page: "gallery", location: "style_name", pack: preset.pack, variant: preset.variant, destination: "preview" }}
+                  className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent underline-offset-4 hover:underline"
+                >
+                  Try {preset.name} with your photo <ArrowRight className="size-4" aria-hidden="true" />
+                </GalleryLink>
+              )}
               <div className="mt-3 flex items-center gap-1 border-t border-rim pt-3">
                 <button aria-label="Love this portrait" aria-pressed={portrait.myVote === 1} disabled={voting === portrait.id} onClick={() => void vote(portrait.id, 1)} className={`inline-flex h-9 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors ${portrait.myVote === 1 ? "bg-ink text-canvas" : "text-ink-muted hover:bg-surface hover:text-ink"}`}><ThumbsUp className="size-4" /> {portrait.votes.up}</button>
                 <button aria-label="Not for me" aria-pressed={portrait.myVote === -1} disabled={voting === portrait.id} onClick={() => void vote(portrait.id, -1)} className={`inline-flex h-9 items-center gap-1.5 rounded-sm px-2.5 text-xs font-semibold transition-colors ${portrait.myVote === -1 ? "bg-ink text-canvas" : "text-ink-muted hover:bg-surface hover:text-ink"}`}><ThumbsDown className="size-4" /> {portrait.votes.down}</button>

@@ -26,6 +26,7 @@ const fraunces = Fraunces({
 // =============================================================================
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "https://imagecrafter.app"),
   // Basic Meta
   title: {
     default: "ImageCrafter — Custom Pet Portraits from One Photo",
@@ -68,15 +69,15 @@ export const metadata: Metadata = {
     locale: "en_US",
     url: "https://imagecrafter.app",
     siteName: "ImageCrafter",
-    title: "Your dog, painted like royalty.",
+    title: "A portrait of your pet, from one photo.",
     description:
       "Upload one photo of one pet or one person. Choose a style, preview free, and buy the digital portrait only if you love it.",
     images: [
       {
-        url: "https://imagecrafter.app/og-image.png",
+        url: "https://imagecrafter.app/og-image.png?v=oil",
         width: 1200,
         height: 630,
-        alt: "A grinning corgi painted as a Baroque aristocrat in a lace collar and blue doublet",
+        alt: "A corgi in a natural oil portrait with soft light and visible brushwork",
       },
     ],
   },
@@ -84,10 +85,10 @@ export const metadata: Metadata = {
   // Twitter
   twitter: {
     card: "summary_large_image",
-    title: "Your dog, painted like royalty.",
+    title: "A portrait of your pet, from one photo.",
     description:
       "One photo, a personal work of art. Free preview; watermark-free digital download after purchase.",
-    images: ["https://imagecrafter.app/og-image.png"],
+    images: ["https://imagecrafter.app/og-image.png?v=oil"],
     creator: "@xencolabs",
   },
 

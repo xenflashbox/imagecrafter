@@ -6,7 +6,7 @@
  *   ~/.local/share/fonts/brand/{Fraunces,Manrope}.ttf && fc-cache -f
  */
 import sharp from "sharp";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 
 const W = 1200;
 const H = 630;
@@ -22,12 +22,12 @@ const ACCENT_RIM = "rgba(164, 68, 42, 0.38)";
 
 const SOURCE =
   process.env.OG_SOURCE ||
-  "https://images.imagecrafter.app/gallery/v4/after/d-dog-corgi--baroque.jpg";
+  "https://images.imagecrafter.app/gallery/v4/after/d-dog-corgi--oil-painting.jpg";
 const OUT = process.env.OG_OUT || "og-image";
-const HEADLINE = (process.env.OG_HEADLINE || "Your dog,|painted like|royalty.").split("|");
+const HEADLINE = (process.env.OG_HEADLINE || "Your pet,|painted from|one photo.").split("|");
 const SUBHEAD = (
   process.env.OG_SUBHEAD ||
-  "One photo in. A museum-quality|portrait out — pets and people."
+  "Compare three styles for dogs and cats.|Preview yours free before you buy."
 ).split("|");
 
 const art = await fetch(SOURCE).then(async (r) => {
