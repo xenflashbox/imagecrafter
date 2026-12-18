@@ -39,31 +39,32 @@ export const dynamic = "force-dynamic";
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL || "https://imagecrafter.app";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(APP_URL),
   title: { absolute: "ImageCrafter | Custom Pet Portraits from Your Photo" },
   description:
     "See the same dog and cat in oil, watercolor, and Baroque. Create a free watermarked preview of your own pet from one photo.",
   openGraph: {
-    title: "Your dog, painted like royalty.",
+    title: "A portrait of your pet, from one photo.",
     description:
-      "Turn one photo of your pet or one person into a personal work of art. Free preview, no account needed. Pay only if you love it.",
+      "Compare natural oil, watercolor, and costume portrait styles for dogs and cats. Create a free preview from one photo.",
     url: APP_URL,
     type: "website",
     siteName: "ImageCrafter",
     images: [
       {
-        url: `${APP_URL}/og-image.png`,
+        url: `${APP_URL}/opengraph-image`,
         width: 1200,
         height: 630,
-        alt: "A grinning corgi painted as a Baroque aristocrat in a lace collar and blue doublet",
+        alt: "A corgi in a natural oil portrait with soft light and visible brushwork",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Your dog, painted like royalty.",
+    title: "A portrait of your pet, from one photo.",
     description:
-      "One photo, a personal work of art. Free preview; watermark-free digital download after purchase.",
-    images: [`${APP_URL}/og-image.png`],
+      "Create a free preview of your dog or cat, then keep the watermark-free digital portrait if you love it.",
+    images: [`${APP_URL}/opengraph-image`],
   },
   alternates: { canonical: APP_URL },
 };
@@ -114,13 +115,14 @@ const PET_SHOWCASE = petExamples.map((subject) => ({
     slug: style.variant,
     pack: style.pack,
     name: style.name,
+    character: style.character,
     url: petArtworkUrl(subject, style),
     href: petStylePath(style),
   })),
 }));
 
 const HERO = PET_SHOWCASE.find((row) => row.subject === "d-dog-corgi")!;
-const HERO_AFTER = HERO.afters.find((style) => style.slug === "baroque")!;
+const HERO_AFTER = HERO.afters.find((style) => style.slug === "oil-painting")!;
 
 // =============================================================================
 // DATA FETCHING
@@ -271,7 +273,7 @@ export default async function LandingPage() {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={HERO.before}
-                    alt="Original snapshot of a corgi, taken on a phone"
+                    alt="Original snapshot of a corgi"
                     className="w-full aspect-[3/4] object-cover"
                   />
                 </div>
@@ -311,10 +313,10 @@ export default async function LandingPage() {
           <div className="max-w-7xl mx-auto">
             <div className="text-center mb-10">
               <h2 className="font-display text-4xl md:text-5xl font-light mb-4">
-                Same Pet, Three Portrait Styles
+                Choose the look that feels like them
               </h2>
               <p className="text-ink-subtle max-w-xl mx-auto">
-                Compare Oil on Canvas, Watercolor, and Baroque Royalty on the same dog and cat. Choose a style to see more or try it with your own photo.
+                See how each style treats the same dog and cat: natural oil, light watercolor, or a formal costume portrait. Choose a look to learn more or try it with your own photo.
               </p>
             </div>
 
@@ -357,6 +359,7 @@ export default async function LandingPage() {
                             />
                           </div>
                           <span className="mt-2 block text-sm font-medium">{item.name}</span>
+                          <span className="mt-1 block text-xs leading-5 text-ink-muted">{item.character}</span>
                         </CampaignLink>
                       </figure>
                     ))}
