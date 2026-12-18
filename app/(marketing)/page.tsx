@@ -52,7 +52,7 @@ export const metadata: Metadata = {
     siteName: "ImageCrafter",
     images: [
       {
-        url: `${APP_URL}/opengraph-image`,
+        url: `${APP_URL}/og-image.png?v=oil`,
         width: 1200,
         height: 630,
         alt: "A corgi in a natural oil portrait with soft light and visible brushwork",
@@ -64,7 +64,7 @@ export const metadata: Metadata = {
     title: "A portrait of your pet, from one photo.",
     description:
       "Create a free preview of your dog or cat, then keep the watermark-free digital portrait if you love it.",
-    images: [`${APP_URL}/opengraph-image`],
+    images: [`${APP_URL}/og-image.png?v=oil`],
   },
   alternates: { canonical: APP_URL },
 };

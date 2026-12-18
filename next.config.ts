@@ -21,7 +21,11 @@ const nextConfig: NextConfig = {
   // landing page — permanently folded into it. Sub-paths (/portraits/create,
   // /portraits/[id]/…) are untouched: `source` matches this path exactly.
   async redirects() {
-    return [{ source: "/portraits", destination: "/", permanent: true }];
+    return [
+      { source: "/portraits", destination: "/", permanent: true },
+      // Older shared links used this extensionless path, which requires a session in middleware.
+      { source: "/opengraph-image", destination: "/og-image.png?v=oil", permanent: true },
+    ];
   },
   // Increase body size limit for image uploads
   experimental: {
