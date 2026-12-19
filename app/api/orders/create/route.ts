@@ -266,6 +266,9 @@ export async function GET(request: NextRequest) {
       ...(fbp ? { fbp } : {}),
     },
     cancel_url: `${BASE_URL}/portraits/${portrait.id}/preview?cancelled=true`,
+    // Newsletter welcome codes are redeemed on Stripe's page. The webhook
+    // reconciles on the pre-discount subtotal, so a discount still settles.
+    allow_promotion_codes: true,
   };
 
   // Signed-in with an existing Stripe customer: reuse it
@@ -279,6 +282,9 @@ export async function GET(request: NextRequest) {
   // Print orders: collect shipping address
   if (type === "print") {
     sessionConfig.managed_payments = { enabled: false };
+    // Outside Managed Payments we are the seller, so Stripe Tax has to be asked
+    // for explicitly. It collects only where the account holds a registration.
+    sessionConfig.automatic_tax = { enabled: true };
     sessionConfig.shipping_address_collection = {
       allowed_countries: ["US", "CA", "GB", "AU", "DE", "FR", "IT", "ES", "NL"],
     };
