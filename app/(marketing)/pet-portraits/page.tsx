@@ -251,8 +251,8 @@ export default async function PetPortraitsPage() {
       <section className="border-t border-rim bg-surface px-5 py-10 sm:px-8">
         <div className="mx-auto grid max-w-6xl items-center gap-5 sm:grid-cols-2">
           <div>
-            <h2 className="font-display text-3xl">Pet portrait tips by email</h2>
-            <p className="mt-2 text-sm text-ink-muted">Get photo tips and new styles from ImageCrafter. Unsubscribe at any time.</p>
+            <h2 className="font-display text-3xl">10% off your first portrait</h2>
+            <p className="mt-2 text-sm text-ink-muted">Join the ImageCrafter email list for a welcome code, photo tips, and new styles. Unsubscribe at any time.</p>
           </div>
           <div className="w-full max-w-md sm:justify-self-end">
             <NewsletterSignup placement="pet-portraits" />
