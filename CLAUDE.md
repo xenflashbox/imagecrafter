@@ -21,13 +21,21 @@ flag the conflict and fix this file.
 - **DB:** Neon Postgres via Prisma 6. ORM datasource is `env("DATABASE_URL")`
   only (no `directUrl`). See "The shared database" below — this is the single
   most important operational fact in the repo.
-- **Auth:** Clerk (`@clerk/nextjs`). Sign-in is gated behind social login
-  (Facebook / TikTok / Google) before a user can generate.
+- **Auth:** Clerk (`@clerk/nextjs`). Guests can upload and generate without an
+  account (`PREVIEW_FREE_LIMIT` free previews, then social sign-in). Unknown
+  URLs currently redirect to `/sign-in` instead of returning 404.
 - **Secrets:** Infisical is the source of truth. Vault `imacrafter-production`
   (slug `imagecrafter-production-67f-a`). Never hardcode secrets; never paste a
   secret value into a transcript. If a credential leaks into a transcript, Xen
   rotates it himself — do not rotate it for him.
-- **Storage:** Cloudflare R2 (images.imagecrafter.app) for previews and hi-res.
+  **Any write to the vault re-syncs every production env var in Vercel from the
+  vault, blank values included** (sync `imagecrafter-infriscal-sync-vercel`,
+  path `/`). Never set a production value in Vercel alone; it will be
+  overwritten. It takes effect on the next deploy.
+- **Storage:** Cloudflare R2. Previews and uploads live in the public bucket
+  `imagecrafter-prod` (images.imagecrafter.app). Unwatermarked hi-res files live
+  in the private bucket `imagecrafter-hires` (`R2_HIRES_*`, no public domain)
+  and are served only by signed URL; references look like `r2-private://…`.
 - **Image generation:** a SEPARATE service, not this repo — see below.
 
 ## The image-generation service (separate repo)
@@ -47,7 +55,7 @@ calls it over HTTP; it does NOT contain provider SDKs itself.
   provider hit $0 and failed silently for a week. Do not remove it.
 
 Replicate is the ONE provider ImageCrafter calls directly (not via image-gen),
-and ONLY for two things: the face-swap (flux-kontext / cdingram face-swap) and
+and ONLY for two things: the subject swap (`openai/gpt-image-2`, see `SWAP_MODEL`) and
 the print-only ×4 upscale (`REPLICATE_UPSCALE_MODEL`, with retry). BlogCraft does
 not use Replicate.
 
@@ -55,7 +63,7 @@ not use Replicate.
 
 1. Analyze the uploaded photo (Anthropic vision) — subject kind, coloring, age.
 2. Generate N generic "stand-in" scenes in the chosen style (via image-gen).
-3. Face-swap the real subject onto the best stand-in (Replicate flux-kontext).
+3. Swap the real subject onto the best stand-in (Replicate, `openai/gpt-image-2`).
 4. Store the clean native ~1MP output as the hi-res SOURCE, watermark the preview.
    **The preview path does NOT upscale** — see next section.
 
@@ -72,7 +80,7 @@ did) paid to 4K images that are given away, and its shared-pool CUDA OOM failed
 otherwise-finished portraits under ad load. The correct model, now in place:
 
 - **Digital purchase** → deliver the native ~1MP hi-res as-is (`ensureDigitalHiRes`).
-  flux-kontext has no higher resolution; ~1MP is a correct screen/social file.
+  The swap model has no higher resolution; ~1MP is a correct screen/social file.
 - **Print purchase** → ~1MP can't print at 300dpi, so a print SKU upscales ×4
   (`ensurePortraitUpscaled`) in the Stripe webhook BEFORE submitting to the print
   provider. If the upscale fails, it does NOT ship a low-res print — it flags
@@ -138,6 +146,18 @@ Mautic exit popups for newsletter signup, a 10% discount for signing up, and
 follow-up drip campaigns. Confirm current wiring before assuming either is live.
 
 ## Known context
+
+- Print checkout is OPEN since 2026-12-19 (`STRIPE_DIRECT_PRINT_CHECKOUT_ENABLED=true`
+  in the vault). Print sessions run as ordinary Stripe Checkout outside Managed
+  Payments (which rejects shipping addresses) with `automatic_tax` on. Stripe Tax
+  has no registrations yet, so no sales tax is collected until one is added. No
+  print has ever been paid for and shipped end to end.
+- Checkout accepts promotion codes. `WELCOME10` (10% once, first purchase) is the
+  newsletter welcome code. A 100%-off code will NOT settle: the webhook requires
+  `payment_status === "paid"` and a payment intent.
+- The natural pet styles (Oil on Canvas, Watercolor) currently return the source
+  photo on a painted backdrop rather than a painted animal. This, not checkout,
+  is the main product problem as of 2026-12-19.
 
 - Launched ~Sept 2026. Through late 2026, effectively one real sale (Xen's own
   test). The diagnosed cause was NOT branding/messaging but: silent provider
