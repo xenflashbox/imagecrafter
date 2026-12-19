@@ -87,7 +87,9 @@ async function main() {
           headers: range, redirect: "error", signal: AbortSignal.timeout(10000),
         });
         await anonymous.body?.cancel();
-        if (![401, 403].includes(anonymous.status)) throw new Error("Destination did not deny anonymous access");
+        // R2 rejects an unsigned request with 400 InvalidArgument (Authorization),
+        // where S3 would answer 403. Any client error is a denial.
+        if (anonymous.status < 400 || anonymous.status > 499) throw new Error("Destination did not deny anonymous access");
 
         const attachment = await fetch(signedUrl, { redirect: "error", signal: AbortSignal.timeout(15000) });
         if (!attachment.ok || !attachment.headers.get("content-disposition")?.startsWith("attachment")) {
