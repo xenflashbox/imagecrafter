@@ -42,7 +42,9 @@ export default function NewsletterSignup({
     return (
       <div className="flex items-center gap-2 px-4 py-3 rounded-xl bg-surface border border-rim text-positive text-sm" role="status">
         <Check className="w-4 h-4 shrink-0" />
-        You&apos;re on the ImageCrafter email list.
+        <span>
+          You&apos;re on the list. Enter <strong>WELCOME10</strong> at checkout for 10% off your first portrait.
+        </span>
       </div>
     );
   }
