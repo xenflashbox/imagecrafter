@@ -98,9 +98,15 @@ function faceIntoScenePrompt(
     ? " Redraw the entire subject, including the face, with image 2's marks, shapes, level of detail and palette. Use image 1 for identity and proportions."
     : "";
   if (kind === "pet") {
-    const neckline = petComposition === "natural"
-      ? "Render a bare neck and shoulders covered in the animal's natural fur. Omit collars, bows, ruffs, clothing, and jewelry from both images."
-      : "Keep any collar or attire visible in image 2.";
+    // The natural styles have no costume or setting to carry the scene, so
+    // "place the animal into image 2, identity exactly as image 1" came back
+    // as the source photo — same pose, photographic fur — on image 2's
+    // backdrop. Framing it as repainting image 2 keeps the painting and
+    // limits image 1 to what makes the animal an individual.
+    if (petComposition === "natural") {
+      return "Image 2 is a hand-painted portrait of an animal. Repaint it so the animal it shows is the individual animal photographed in image 1. Keep image 2's pose, head angle, framing, background, lighting and painting medium. Take from image 1 only what identifies this animal: head and muzzle shape, ear shape and set, eye color and shape, nose, coat colors, and the exact pattern and placement of its markings. Paint every part of the animal, including the face, eyes and fur, with the same visible brushwork, edges and level of detail as image 2. The result is a painting throughout: no photographic fur, no photographic detail, and nothing copied from image 1's pose, lighting or background. Render a bare neck and shoulders covered in the animal's natural fur. Omit collars, bows, ruffs, clothing, and jewelry from both images.";
+    }
+    const neckline = "Keep any collar or attire visible in image 2.";
     const lighting = petComposition === "baroque" ? ` ${BAROQUE_PET_LIGHTING}` : "";
     return `Place the animal from image 1 into the scene shown in image 2. Completely ignore the background from image 1. ${neckline} Use image 2's pose, artistic style, background and lighting. The animal's face and identity remain exactly as in image 1 — identical facial structure, fur color and markings, eyes, and natural ear shape.${lighting}${medium}`;
   }
