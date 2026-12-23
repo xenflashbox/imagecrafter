@@ -78,8 +78,10 @@ async function main(): Promise<void> {
   }
 
   const cells = PHOTOS.flatMap((photo) => STYLES.map((style) => ({ photo, style })));
-  await Promise.all(
-    cells.map(async ({ photo, style }) => {
+  // One cell at a time: Replicate allows a burst of 1 prediction while the
+  // account is under $5, and a 429 here would end the run.
+  for (const { photo, style } of cells) {
+    {
       const subject = path.basename(photo).replace(/\.[^.]+$/, "");
       const tag = `${subject}--${style}`;
       const t0 = Date.now();
@@ -121,8 +123,8 @@ async function main(): Promise<void> {
       const finalPath = path.join(OUT_DIR, label, `${tag}.png`);
       await download(swap.imageUrl, finalPath);
       console.log(`✓ ${tag} (${((Date.now() - t0) / 1000).toFixed(0)}s) → ${finalPath}`);
-    })
-  );
+    }
+  }
 }
 
 main().catch((err) => fail(err instanceof Error ? err.stack || err.message : String(err)));
